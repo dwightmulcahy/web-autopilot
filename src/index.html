@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project Name</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./app.css">
+  <!-- "What's new": release notes from changelog.json (bundled at release time by scripts/build_changelog.py) -->
+  <script src="./whats-new.js" data-src="changelog.json" data-key="app.seenVersion" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="title">Project Name</h1>
+    <!-- Version label: click for "What's new" (src/whats-new.js); build details are under About (src/about.mjs) -->
+    <button type="button" class="build-version" id="buildVersion" data-whats-new hidden></button>
+    <button type="button" class="about-link" id="aboutLink" hidden>About</button>
+  </header>
+  <main id="main"></main>
+  <!-- Filled in by scripts/build.mjs -->
+  <script type="application/json" id="build-info">{}</script>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
