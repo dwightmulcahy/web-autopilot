@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .browser import BrowserConfig, BrowserSession
-from .errors import AlreadyRunning, Blocked
+from .errors import AlreadyRunning, Blocked, PageBudgetExceeded
+from .protection import describe
 from .lock import RunLock
 from .state import StateStore
 
@@ -32,7 +33,7 @@ class Schedule:
 
 @dataclass(frozen=True)
 class Outcome:
-    status: str                         # ok, failed, blocked, not_due, already_running
+    status: str                         # ok, failed, blocked, over_budget, not_due, already_running
     value: Any = None
     error: Exception | None = None
     failures: int = 0                   # in a row
@@ -81,7 +82,7 @@ class JobRunner:
             with self.session_factory(self.browser) as session:
                 try:
                     value = self.job(session)
-                except Blocked:
+                except (Blocked, PageBudgetExceeded):
                     raise
                 except Exception:
                     shot = session.screenshot(f"{self.name}-failed")
@@ -89,12 +90,20 @@ class JobRunner:
             status = "ok"
         except Blocked as e:
             status, error = "blocked", e
-            log.error("%s: %s", self.name, e, extra={"attachment": e.screenshot})
+            log.error("%s: %s (bot protection: %s)", self.name, e, describe(e.protection),
+                      extra={"attachment": e.screenshot})
+        except PageBudgetExceeded as e:
+            status, error = "over_budget", e
+            log.warning("%s: %s", self.name, e)
         except Exception as e:
             status, error = "failed", e
             log.exception("%s failed", self.name, extra={"attachment": shot})
-        failures = 0 if status == "ok" else self.state.get("failures", 0) + 1
-        next_at = self.now() + self.schedule.delay(status, failures)
+        failures = {"ok": 0, "over_budget": self.state.get("failures", 0)}.get(status, self.state.get("failures", 0) + 1)
+        if status == "over_budget":     # tomorrow, local time
+            local = self.now().astimezone()
+            next_at = (local + timedelta(days=1)).replace(hour=0, minute=5, second=0, microsecond=0)
+        else:
+            next_at = self.now() + self.schedule.delay(status, failures)
         self.state.update({"status": status, "failures": failures, "next_at": next_at.isoformat(),
                            "last_run": self.now().isoformat(), "error": str(error) if error else None})
         return Outcome(status, value, error, failures, next_at)
