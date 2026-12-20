@@ -22,6 +22,7 @@ from . import protection
 from .errors import Blocked, PageBudgetExceeded
 from .human import Human, persona
 from .lock import RunLock
+from .pacing import daily_budget, step_pause
 from .state import StateStore
 
 log = logging.getLogger(__name__)
@@ -36,6 +37,11 @@ DEFAULT_ARGS = ["--no-first-run", "--no-default-browser-check", "--password-stor
 # Draw through ANGLE on Vulkan, so WebGL uses the machine's real GPU (works under Xvfb with Mesa drivers).
 GPU_ARGS = ["--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--use-angle=vulkan",
             "--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE"]
+# Playwright's defaults that real Chrome doesn't use; restore_chrome_defaults=True drops them so popups,
+# back/forward cache, colour management and component extensions behave as in a normal install.
+# --enable-automation always stays.
+PLAYWRIGHT_DEFAULTS = ["--disable-component-extensions-with-background-pages", "--disable-popup-blocking",
+                       "--disable-back-forward-cache", "--force-color-profile=srgb"]
 TASKBAR = 40    # default room below the window on the virtual screen
 
 
@@ -62,8 +68,9 @@ class BrowserConfig:
     lang: str = "en-US"
     gpu: bool = False                       # use the real GPU through gpu_device
     gpu_device: str = "/dev/dri/renderD128"
-    max_pages_per_day: int | None = None    # page loads through open(), per profile, kept across runs
-    min_page_interval: float = 0.0          # seconds between open() calls
+    max_pages_per_day: int | tuple[int, int] | None = None  # open() calls per profile per day; (lo, hi) = varies by day
+    min_page_interval: float | tuple[float, float] = 0.0    # seconds between open() calls; (lo, hi) = step_pause
+    restore_chrome_defaults: bool = False
     timezone: str | None = None
     timeout: float = 30.0               # seconds, for every page action
     cookies: list = field(default_factory=list, repr=False)     # from parse_cookies()
@@ -136,6 +143,8 @@ class BrowserSession:
                 args += GPU_ARGS
         options = {"headless": c.headless, "no_viewport": True, "env": env, **c.launch_options}
         options["args"] = [*args, *c.launch_options.get("args", [])]
+        if c.restore_chrome_defaults:
+            options["ignore_default_args"] = [*PLAYWRIGHT_DEFAULTS, *c.launch_options.get("ignore_default_args", [])]
         for key, value in (("channel", c.channel), ("executable_path", c.executable_path),
                            ("timezone_id", c.timezone)):
             if value:
@@ -241,13 +250,17 @@ class BrowserSession:
         c = self.config
         if c.max_pages_per_day:
             store, key, today = StateStore(c.data_dir / "page-budget.json"), c.profile or "-", date.today().isoformat()
+            limit = c.max_pages_per_day
+            limit = daily_budget(key, *limit) if isinstance(limit, tuple) else limit
             used = store.get(key, {})
             used = used.get("pages", 0) if used.get("day") == today else 0
-            if used >= c.max_pages_per_day:
-                raise PageBudgetExceeded(f"{key} has used its {c.max_pages_per_day} page loads for today")
+            if used >= limit:
+                raise PageBudgetExceeded(f"{key} has used its {limit} page loads for today")
             store.set(key, {"day": today, "pages": used + 1})
         if c.min_page_interval and self._last_open is not None:    # after the budget check: no wait for nothing
-            wait = c.min_page_interval - (time.monotonic() - self._last_open)
+            gap = c.min_page_interval
+            gap = step_pause(*gap, rng=self.human.rng) if isinstance(gap, tuple) else gap
+            wait = gap - (time.monotonic() - self._last_open)
             if wait > 0:
                 self._sleep(wait)
         self._last_open = time.monotonic()

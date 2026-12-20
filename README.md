@@ -12,6 +12,7 @@ Python framework for small apps that operate websites. Extracted from swa-fare-w
 | `find` | Finds elements by role, label or CSS, in order; checked typing | swa-fare-watcher |
 | `login` | Sign-in described by a `LoginSpec`, including one-time codes (one box or one per digit) | both |
 | `otp` | Reads codes from Gmail or any IMAP mailbox | noip-bot |
+| `pacing` | Varied pauses, visit order, daily budgets and time-of-day windows | swa-fare-watcher |
 | `protection` | Names the bot-protection product from cookie and header names, for logs | swa-fare-watcher |
 | `cookies` | Imports a login from another browser | swa-fare-watcher |
 | `contract`, `report` | Detects changed pages and emails a screenshot and the HTML | both |
@@ -80,7 +81,16 @@ BrowserConfig(
     lang="en-US", gpu=True,                 # gpu: real GPU via /dev/dri/renderD128
     max_pages_per_day=200,                  # open() raises PageBudgetExceeded after that; runner retries tomorrow
     min_page_interval=8,                    # seconds between open() calls
+    restore_chrome_defaults=True,           # popups, back/forward cache etc. as in normal Chrome
 )
+```
+
+Varied pacing: give a range instead of a number, and use windows instead of a fixed interval:
+
+```python
+BrowserConfig(profile="alice", max_pages_per_day=(150, 220), min_page_interval=(6, 14))
+Schedule(windows=habit_windows("alice"), skip_chance=0.1, timezone="America/Costa_Rica")
+for date in visit_order(dates): ...; session.human.sleep(step_pause(10, 25))
 ```
 
 `Blocked.protection` and a log line at the end of each session name the bot-protection product a site uses.
