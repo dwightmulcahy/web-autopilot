@@ -1,0 +1,87 @@
+import os
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
+
+import pytest
+
+from web_autopilot import BrowserConfig, BrowserSession
+
+LOGIN = """<title>Log in</title><p>{msg}</p><form method=post action=/login>
+<label>Username <input name=username></label><label>Password <input name=password type=password></label>
+<button type=submit>Log in</button></form>"""
+CODE = """<title>Verify</title><form method=post action=/code id=f>
+<label>Verification code <input name=code autocomplete=one-time-code maxlength=6></label>
+<button type=submit>Verify</button></form>"""
+BOXES = """<title>Verify</title><form method=post action=/code id=f><div id=otp>""" + "<input maxlength=1>" * 6 + """</div>
+<input type=hidden name=code></form><script>
+const b=[...document.querySelectorAll('#otp input')];
+b.forEach((e,i)=>e.oninput=()=>{ if(b[i+1]) b[i+1].focus();
+ if(b.every(x=>x.value)){ f.code.value=b.map(x=>x.value).join(''); f.submit(); }});</script>"""
+HOME = "<title>Home</title><main style='height:3000px'><a href=/logout>Log out</a></main>"
+
+
+class Site(BaseHTTPRequestHandler):
+    def reply(self, body, status=200, headers=()):
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html")
+        for k, v in headers:
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def do_GET(self):
+        signed_in = "sid=1" in self.headers.get("Cookie", "")
+        if self.path == "/login":
+            self.reply(HOME if signed_in else LOGIN.format(msg=""))
+        elif self.path == "/code":
+            self.reply(BOXES if self.server.boxes else CODE)
+        elif self.path == "/403":
+            self.reply("no", 403)
+        elif self.path == "/challenge":
+            self.reply("<h1>Please verify you are human</h1>")
+        else:
+            self.reply(self.server.pages.get(self.path, HOME))
+
+    def do_POST(self):
+        form = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        self.server.posts.append((self.path, {k: v[0] for k, v in form.items()}))
+        cookie = [("Set-Cookie", "sid=1; Path=/; Max-Age=9999"), ("Location", "/home")]
+        if self.path == "/login":
+            if form.get("password") != ["s3cret Pass!"]:
+                self.reply(LOGIN.format(msg="The password you entered is incorrect."))
+            elif self.server.needs_code:
+                self.reply("", 303, [("Location", "/code")])
+            else:
+                self.reply("", 303, cookie)
+        elif form.get("code") == ["482913"]:
+            self.reply("", 303, cookie)
+        else:
+            self.reply("", 303, [("Location", "/code")])
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.fixture
+def site():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    server.boxes = server.needs_code = False
+    server.posts, server.pages = [], {}
+    server.url = f"http://127.0.0.1:{server.server_port}"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def config(tmp_path):
+    return BrowserConfig(data_dir=tmp_path, profile="test", headless=True, timeout=10,
+                         executable_path=os.environ.get("AUTOPILOT_TEST_BROWSER"))
+
+
+@pytest.fixture
+def session(config):
+    with BrowserSession(config, sleep=lambda s: None) as s:
+        yield s

@@ -5,14 +5,8 @@
 *.pem
 *.key
 
-# Node
-node_modules/
-npm-debug.log*
-.npm/
 
 # Build output
-# generated at release time (scripts/build_changelog.py)
-src/changelog.json
 dist/
 out/
 *.zip
@@ -27,10 +21,6 @@ venv/
 .coverage
 htmlcov/
 
-# Playwright
-playwright-report/
-test-results/
-blob-report/
 
 # Editors / OS
 .vscode/*
@@ -43,3 +33,8 @@ Thumbs.db
 # Logs
 logs/
 *.log
+
+# Browser profiles (login cookies), state and screenshots
+/data/
+*.egg-info/
+build/
