@@ -3,7 +3,7 @@
 web-autopilot — Python framework for small apps that operate websites. Library only: no site-specific code.
 
 - Setup: `pip install -e . -r requirements-dev.txt && playwright install chromium`. Test: `pytest`. Lint: `ruff check . --select F`.
-- `src/web_autopilot/` is the package; `examples/` shows an app. Browser tests run against a local fake site, never a real one.
+- `src/web_autopilot/core/` is the browser framework (imports only stdlib, third-party and itself); `examples/` shows an app. Browser tests run against a local fake site, never a real one.
 - Set `AUTOPILOT_TEST_BROWSER=/path/to/chrome` to test with another Chromium build.
 - `Blocked` means stop: don't add retries around it, CAPTCHA solving or browser-fingerprint masking.
 

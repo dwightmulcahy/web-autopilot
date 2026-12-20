@@ -5,8 +5,8 @@ from email.message import EmailMessage
 
 import pytest
 
-from web_autopilot import EmailCodeReader, MailboxError, extract_code
-from web_autopilot.otp import sender_matches
+from web_autopilot.core import EmailCodeReader, MailboxError, extract_code
+from web_autopilot.core.otp import sender_matches
 
 NOW = datetime.now(timezone.utc)
 

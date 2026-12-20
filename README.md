@@ -34,7 +34,7 @@ Linux and macOS, Python 3.11+.
 
 ```python
 from datetime import timedelta
-from web_autopilot import *
+from web_autopilot.core import *
 
 LOGIN = LoginSpec(url="https://example.com/login", signed_in=[role("link", "log out")])
 

@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from web_autopilot import EventLog
+from web_autopilot.core import EventLog
 
 
 @pytest.fixture

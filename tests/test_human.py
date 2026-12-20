@@ -3,8 +3,8 @@ import random
 
 import pytest
 
-from web_autopilot import human
-from web_autopilot.human import Human, neighbour_key, path
+from web_autopilot.core import human
+from web_autopilot.core.human import Human, neighbour_key, path
 
 
 class FakeMouse:
@@ -230,7 +230,7 @@ def test_neighbour_keys():
 
 
 def test_persona_is_stable_per_user_and_differs_between_users():
-    from web_autopilot.human import persona
+    from web_autopilot.core.human import persona
     a, b = persona(1), persona(2)
     assert persona(1) == a and a != b
     assert persona(None) == {}

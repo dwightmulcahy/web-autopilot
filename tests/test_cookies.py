@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from web_autopilot import BrowserConfig, parse_cookies
+from web_autopilot.core import BrowserConfig, parse_cookies
 
 
 def test_extension_export_and_storage_state():

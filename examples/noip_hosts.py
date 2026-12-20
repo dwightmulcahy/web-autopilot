@@ -5,7 +5,7 @@ NOIP_USERNAME, NOIP_PASSWORD, GMAIL_ADDRESS, GMAIL_APP_PASSWORD must be set.
 import logging
 import os
 
-from web_autopilot import (BrowserConfig, Credentials, EmailCodeReader, JobRunner, LoginFlow, LoginSpec,
+from web_autopilot.core import (BrowserConfig, Credentials, EmailCodeReader, JobRunner, LoginFlow, LoginSpec,
                            PageContract, css, email_codes)
 
 LOGIN = LoginSpec(

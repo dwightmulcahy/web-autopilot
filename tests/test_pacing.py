@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from web_autopilot import (BrowserConfig, BrowserSession, JobRunner, PageBudgetExceeded, Schedule, daily_budget,
+from web_autopilot.core import (BrowserConfig, BrowserSession, JobRunner, PageBudgetExceeded, Schedule, daily_budget,
                            habit_windows, step_pause, visit_order)
 
 CR = ZoneInfo("America/Costa_Rica")

@@ -5,7 +5,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from web_autopilot import BrowserConfig, BrowserSession
+from web_autopilot.core import BrowserConfig, BrowserSession
 
 LOGIN = """<title>Log in</title><p>{msg}</p><form method=post action=/login>
 <label>Username <input name=username></label><label>Password <input name=password type=password></label>
