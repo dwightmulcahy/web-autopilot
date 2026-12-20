@@ -1,4 +1,6 @@
 """A browser session: persistent profile, real window (Xvfb on servers), human-like input, screenshots."""
+import hashlib
+import json
 import logging
 import os
 import re
@@ -33,10 +35,12 @@ class BrowserConfig:
     profile: str | None = None          # keeps cookies and logins between runs; None = throwaway
     headless: bool = False              # False on a server without a display starts Xvfb
     channel: str | None = None          # "chrome" = installed Google Chrome; None = Playwright's Chromium
+    channel_fallback: bool = True       # use Playwright's Chromium if `channel` doesn't start
     executable_path: str | None = None
     window: tuple[int, int] = (1366, 768)
     timezone: str | None = None
     timeout: float = 30.0               # seconds, for every page action
+    cookies: list = field(default_factory=list, repr=False)     # from parse_cookies()
     launch_options: dict = field(default_factory=dict)      # extra launch_persistent_context arguments
 
     def __post_init__(self):
@@ -88,10 +92,45 @@ class BrowserSession:
             if value:
                 options[key] = value
         self._pw = sync_playwright().start()
-        self.context = self._pw.chromium.launch_persistent_context(str(profile_dir), **options)
+        self.context = self._launch(str(profile_dir), options)
         self.context.set_default_timeout(c.timeout * 1000)
+        self._import_cookies()
         self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
         self.human = Human(self.page, sleep=self._sleep, persona=persona(c.profile))
+
+    def _launch(self, profile_dir, options, attempts=3):
+        for attempt in range(1, attempts + 1):      # Chrome occasionally exits while starting
+            try:
+                return self._pw.chromium.launch_persistent_context(profile_dir, **options)
+            except PlaywrightError as e:
+                error, reason = e, str(e).splitlines()[0]
+            if "is not found" in str(error) or "Executable doesn't exist" in str(error):
+                break       # not installed: trying again won't help
+            if attempt < attempts:
+                log.warning("Browser didn't start (%s); retrying", reason)
+                time.sleep(1.5 * attempt)
+                if self._xvfb and self._xvfb.poll() is not None:
+                    c = self.config
+                    self._xvfb, options["env"]["DISPLAY"] = start_xvfb((c.window[0] + 100, c.window[1] + 100))
+        if not (options.get("channel") and self.config.channel_fallback
+                and Path(self._pw.chromium.executable_path).exists()):
+            raise error
+        log.warning("%s unavailable (%s); using Playwright's Chromium", options["channel"], reason)
+        return self._pw.chromium.launch_persistent_context(
+            profile_dir, **{k: v for k, v in options.items() if k != "channel"})
+
+    def _import_cookies(self):
+        """Add config.cookies, once per distinct import: afterwards the profile's own are newer."""
+        c = self.config
+        if not c.cookies:
+            return
+        digest = hashlib.sha256(json.dumps(c.cookies, sort_keys=True).encode()).hexdigest()
+        mark = c.data_dir / "profiles" / f"{c.profile}.imported" if c.profile else None
+        if mark and mark.exists() and mark.read_text() == digest:
+            return
+        self.context.add_cookies(c.cookies)
+        if mark:
+            mark.write_text(digest)
 
     def close(self):
         for step in (lambda: self.context and self.context.close(), lambda: self._pw and self._pw.stop()):
@@ -140,15 +179,31 @@ class BrowserSession:
 
     def screenshot(self, tag):
         """Save what the window shows to data_dir/shots/<date>/. Returns the path, or None if it failed."""
+        return self.save_screenshot(self._file("shots", tag, "png"))
+
+    def _file(self, folder, tag, suffix):
         now = datetime.now()
-        folder = self.config.data_dir / "shots" / f"{now:%Y-%m-%d}"
-        path = folder / f"{now:%H%M%S-%f}-{re.sub(r'[^A-Za-z0-9_-]+', '-', tag)[:60]}.png"
+        name = f"{now:%H%M%S-%f}-{re.sub(r'[^A-Za-z0-9_-]+', '-', tag)[:60]}.{suffix}"
+        return self.config.data_dir / folder / f"{now:%Y-%m-%d}" / name
+
+    def save_html(self, tag):
+        """Save the page's HTML to data_dir/pages/<date>/. Returns the path, or None if it failed."""
+        path = self._file("pages", tag, "html")
         try:
-            folder.mkdir(parents=True, exist_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(self.page.content(), encoding="utf-8")
+            return path
+        except (PlaywrightError, OSError) as e:
+            log.warning("Saving page %s failed: %s", tag, str(e).splitlines()[0])
+            return None
+
+    def save_screenshot(self, path):
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
             self.page.screenshot(path=str(path), timeout=10_000)
             return path
         except (PlaywrightError, OSError) as e:
-            log.warning("Screenshot %s failed: %s", tag, str(e).splitlines()[0])
+            log.warning("Screenshot %s failed: %s", path.name, str(e).splitlines()[0])
             return None
 
 

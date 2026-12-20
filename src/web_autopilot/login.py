@@ -2,14 +2,17 @@
 import logging
 import os
 import re
+import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+from playwright.sync_api import Error as PlaywrightError
+
 from .errors import LoginFailed
-from .find import Strategy, container_of, css, find, label, page_text, placeholder, role, type_checked
+from .find import Strategy, container_of, css, find, label, page_text, placeholder, role, text, type_checked
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +26,9 @@ CODE_INPUT = (css("input[autocomplete='one-time-code']"),
               css("input[name*='otp' i], input[id*='otp' i], input[name*='passcode' i], "
                   "input[name*='verification' i], input[id*='verification' i]"))
 CODE_SUBMIT = (role("button", r"verify|submit|continue|log\s*in|sign\s*in|confirm"), css("button[type='submit']"))
+REMEMBER_ME = r"remember\s*me|keep me (?:logged|signed) in|stay (?:logged|signed) in"
+CODE_TEXT = (r"we(?:'ve| have)? sent (?:a|you a) code|verify (?:that )?it'?s you|confirm (?:that )?it'?s you|"
+             r"(?:get|send|receive) (?:a|your|the) (?:verification |security )?code")
 BAD_LOGIN = (r"(?:user\s*name|account number|e-?mail|password)[^.]{0,60}(?:incorrect|invalid|doesn'?t match|"
              r"do not match|not recognized)|(?:incorrect|invalid) (?:user\s*name|e-?mail|password|credentials)|"
              r"account (?:is |has been )?locked")
@@ -52,6 +58,8 @@ class LoginSpec:
     code_boxes: str | None = None           # CSS for one-digit-per-box code inputs
     code_submit: Sequence[Strategy] = CODE_SUBMIT
     bad_login: str = BAD_LOGIN              # regex on the page text
+    code_text: str = CODE_TEXT              # regex: a code step without a code box yet
+    remember_me: str | None = REMEMBER_ME   # regex for a checkbox to tick, so logins last longer
     hosts: Sequence[str] = ()               # where credentials may be typed; default: url's domain
     timeout: float = 30.0
 
@@ -78,26 +86,56 @@ class LoginResult:
 
 # code_provider(since) -> the code, or None. `since`: when the step that triggers the code was started.
 CodeProvider = Callable[[datetime], str | None]
+# manual_assist(message) -> True once a watching person has done what the message asks in the window.
+ManualAssist = Callable[[str], bool]
+
+
+def console_assist(message):
+    """A manual_assist that asks in the terminal; does nothing when nobody is there."""
+    if not sys.stdin.isatty():
+        return False
+    input(f"{message} Then press Enter here. ")
+    return True
 
 
 class LoginFlow:
     """One attempt, never a retry with the same password: repeated failures lock accounts."""
 
-    def __init__(self, session, spec, credentials, code_provider: CodeProvider | None = None):
+    def __init__(self, session, spec, credentials, code_provider: CodeProvider | None = None,
+                 manual_assist: ManualAssist | None = None, steps=None):
+        """`steps`: a StepLog to record the sign-in."""
         self.s, self.spec, self.credentials, self.code_provider = session, spec, credentials, code_provider
+        self.manual_assist, self.steps = manual_assist, steps
 
     def run(self):
         """Returns a LoginResult; raises Blocked if the site shows a challenge page."""
         result = self._run()
         log.log(logging.INFO if result.ok else logging.WARNING, "Sign-in: %s %s", result.status, result.detail)
-        if not result.ok:
+        if self.steps:
+            self._step(f"Result: {result.status} {result.detail}".strip(), result.status)
+        elif not result.ok:
             self.s.screenshot(f"login-{result.status}")
         return result
 
+    def _step(self, message, shot=None):
+        if self.steps:
+            self.steps.log(message)
+            if shot:
+                self.steps.shot(shot)
+
+    def _assist(self, message):
+        if not self.manual_assist:
+            return False
+        self._step(f"Asking for help: {message}", "needs-help")
+        return self.manual_assist(message)
+
     def _run(self):
         page, human, spec = self.s.page, self.s.human, self.spec
+        self._step(f"Opening {spec.url}")
         self.s.open(spec.url, where="login page")
         password = self._wait_form_or_signed_in()
+        if password is None and self._assist("Couldn't find the login form. Open it in the browser window."):
+            password = self._wait_form_or_signed_in()
         if password == "signed_in":
             return LoginResult("already_signed_in")
         if password is None:
@@ -116,6 +154,8 @@ class LoginFlow:
         if not type_checked(human, password, self.credentials.password, secret=True):
             return LoginResult("error", "password didn't end up in its box")
 
+        self._tick_remember_me(form)
+        self._step("Submitting", "filled")
         since = datetime.now(timezone.utc)
         submit = find(page, spec.submit, timeout=3, within=form)
         if submit is not None:
@@ -144,6 +184,20 @@ class LoginFlow:
                 return None
             page.wait_for_timeout(250)
 
+    def _tick_remember_me(self, form):
+        if not self.spec.remember_me or form is None:
+            return
+        try:
+            box = form.get_by_role("checkbox", name=re.compile(self.spec.remember_me, re.I)).first
+            if not box.count() or box.is_checked(timeout=500):
+                return
+            # a styled checkbox can be hidden behind its label
+            target = box if box.is_visible() else find(self.s.page, [text(self.spec.remember_me)], within=form)
+            if target is not None:
+                self.s.human.click(target)
+        except PlaywrightError as e:        # optional: sign in without it
+            log.info("Remember me not ticked: %s", str(e).splitlines()[0])
+
     def _code_field(self):
         page = self.s.page
         if self.spec.code_boxes:
@@ -156,8 +210,11 @@ class LoginFlow:
             return LoginResult("code_required")
         if find(self.s.page, self.spec.signed_in):
             return LoginResult("success")
-        bad = re.search(self.spec.bad_login, page_text(self.s.page), re.I)
-        return LoginResult("bad_credentials", bad.group(0)) if bad else None
+        shown = page_text(self.s.page)
+        bad = re.search(self.spec.bad_login, shown, re.I)
+        if bad:
+            return LoginResult("bad_credentials", bad.group(0))
+        return LoginResult("code_required") if re.search(self.spec.code_text, shown, re.I) else None
 
     def _outcome(self, ignore=None):
         """Wait until the same result shows twice in a row: pages re-render while loading."""
@@ -172,6 +229,12 @@ class LoginFlow:
 
     def _enter_code(self, since):
         page, human, spec = self.s.page, self.s.human, self.spec
+        if self._code_field() is None:      # probably asks how to send the code
+            since = datetime.now(timezone.utc)
+            if not self._assist("The site wants to verify it's you. Choose how to get the code in the window."):
+                return LoginResult("code_required", "no code box shown")
+            find(page, [css(spec.code_boxes)] if spec.code_boxes else spec.code_input, timeout=10, fields=True)
+        self._step("Waiting for the code")
         code = self.code_provider(since) if self.code_provider else None
         if not code:
             return LoginResult("code_required", "no code received" if self.code_provider else "no code_provider")
