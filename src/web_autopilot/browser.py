@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import select
+import shlex
 import shutil
 import subprocess
 import sys
@@ -71,6 +72,11 @@ class BrowserConfig:
     max_pages_per_day: int | tuple[int, int] | None = None  # open() calls per profile per day; (lo, hi) = varies by day
     min_page_interval: float | tuple[float, float] = 0.0    # seconds between open() calls; (lo, hi) = step_pause
     restore_chrome_defaults: bool = False
+    # Added to the defaults, after them. A list, or one string split like a shell command line
+    # (e.g. from an environment variable).
+    extra_args: list[str] | str = field(default_factory=list)                 # added to DEFAULT_ARGS
+    extra_gpu_args: list[str] | str = field(default_factory=list)             # added to GPU_ARGS when gpu is used
+    extra_ignore_default_args: list[str] | str = field(default_factory=list)  # added to PLAYWRIGHT_DEFAULTS
     timezone: str | None = None
     timeout: float = 30.0               # seconds, for every page action
     cookies: list = field(default_factory=list, repr=False)     # from parse_cookies()
@@ -78,6 +84,9 @@ class BrowserConfig:
 
     def __post_init__(self):
         self.data_dir = Path(self.data_dir)
+        for name in ("extra_args", "extra_gpu_args", "extra_ignore_default_args"):
+            value = getattr(self, name)
+            setattr(self, name, shlex.split(value) if isinstance(value, str) else list(value))
         if self.profile is not None and not re.fullmatch(r"[\w-][\w.-]*", self.profile):
             raise ValueError("profile may only contain letters, digits, '.', '_' and '-'")
         (x, y), (w, h) = self.window_position, self.window
@@ -133,18 +142,22 @@ class BrowserSession:
 
     def _options(self, env):
         c = self.config
-        args = [*DEFAULT_ARGS, f"--lang={c.lang}", f"--window-size={c.window[0]},{c.window[1]}",
+        args = [*DEFAULT_ARGS, *c.extra_args, f"--lang={c.lang}", f"--window-size={c.window[0]},{c.window[1]}",
                 f"--window-position={c.window_position[0]},{c.window_position[1]}"]
         if c.gpu:
             problem = gpu_problem(c.gpu_device)
             if problem:
                 log.warning("GPU not used: %s", problem)
             else:
-                args += GPU_ARGS
+                args += [*GPU_ARGS, *c.extra_gpu_args]
         options = {"headless": c.headless, "no_viewport": True, "env": env, **c.launch_options}
         options["args"] = [*args, *c.launch_options.get("args", [])]
-        if c.restore_chrome_defaults:
-            options["ignore_default_args"] = [*PLAYWRIGHT_DEFAULTS, *c.launch_options.get("ignore_default_args", [])]
+        ignore = c.launch_options.get("ignore_default_args", [])
+        if ignore is not True:          # True = Playwright adds none of its defaults
+            ignore = [*(PLAYWRIGHT_DEFAULTS if c.restore_chrome_defaults else []), *c.extra_ignore_default_args,
+                      *ignore]
+        if ignore:
+            options["ignore_default_args"] = ignore
         for key, value in (("channel", c.channel), ("executable_path", c.executable_path),
                            ("timezone_id", c.timezone)):
             if value:
