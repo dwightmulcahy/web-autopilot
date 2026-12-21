@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ v.automation.name }}{% endblock %}
+{% block content %}
+<h1>Edit {{ v.automation.name }}</h1>
+<p class="hint">Saving makes a new version, which needs a passing test run before it can be scheduled.</p>
+<ol id="step-list" class="steps editable"></ol>
+<form method="post" action="/automations/{{ v.automation_id }}/edit" class="card" id="edit-form">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>Definition (JSON) <textarea id="definition" name="definition" rows="22" spellcheck="false">{{ definition }}</textarea></label>
+  <button>Save as a new version</button>
+</form>
+<script src="/static/editor.js"></script>
+{% endblock %}

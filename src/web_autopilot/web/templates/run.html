@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ run.id }}{% endblock %}
+{% block head %}{% if live_status %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block content %}
+<div class="bar"><h1>Run #{{ run.id }}: <a href="/automations/{{ run.automation_id }}">{{ run.name }}</a> <small>v{{ run.version }}</small></h1>
+  {% if live_status %}<form method="post" action="/runs/{{ run.id }}/cancel" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary">Cancel</button></form>{% endif %}</div>
+<p><span class="status {{ run.status }}">{{ run.status.replace('_', ' ') }}</span> {{ run.kind }} run{% if run.message %} · {{ run.message }}{% endif %}</p>
+{% if run.status == 'awaiting_approval' %}
+<form method="post" action="/runs/{{ run.id }}/approve" class="card">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <p>This run stopped before a step that changes something on the site. Approving lets future runs of version {{ run.version }} do it; then run again.</p>
+  <button>Approve and allow for this version</button>
+</form>
+{% endif %}
+<table><thead><tr><th>#</th><th>Step</th><th>Result</th><th></th></tr></thead><tbody>
+{% for s in steps %}
+<tr><td>{{ s.idx + 1 }}</td><td>{{ labels.get(s.step_id, s.type) }}<br><small>{{ s.detail or '' }}</small></td>
+<td><span class="status {{ s.status }}">{{ s.status.replace('_', ' ') }}</span>{% if s.error_kind and s.status != 'ok' %} <small>{{ s.error_kind }}</small>{% endif %}</td>
+<td>{% if s.screenshot %}<a href="/artifacts/{{ s.screenshot }}"><img class="thumb" src="/artifacts/{{ s.screenshot }}" alt="Screenshot of step {{ s.idx + 1 }}"></a>{% endif %}</td></tr>
+{% endfor %}
+</tbody></table>
+<p class="hint">{{ run.pages }} page(s) loaded{% if run.finished_at %} · finished {{ run.finished_at[:19].replace('T', ' ') }}{% endif %}</p>
+{% endblock %}

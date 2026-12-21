@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="bar"><h1>Automations</h1>
+  <span><a class="button" href="/automations/new">Record new</a> <a class="button secondary" href="/automations/import">Import</a></span></div>
+{% if live %}<p class="message">A recording is open. <a href="/record/{{ live.id }}">Go back to it</a>.</p>{% endif %}
+{% if rows %}
+<table>
+  <thead><tr><th>Name</th><th>Version</th><th>Last run</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td><a href="/automations/{{ r.id }}">{{ r.name }}</a></td><td>v{{ r.version }}</td>
+      <td>{% if r.last_status %}<span class="status {{ r.last_status }}">{{ r.last_status.replace('_', ' ') }}</span> {{ r.last_run[:16].replace('T', ' ') }}{% else %}never{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No automations yet. Record one by doing the task once in the browser, or import a JSON file.</p>
+{% endif %}
+{% endblock %}

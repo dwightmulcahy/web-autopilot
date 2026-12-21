@@ -43,3 +43,6 @@ build/
 .coverage
 coverage.xml
 htmlcov/
+
+# JS test dependencies
+node_modules/

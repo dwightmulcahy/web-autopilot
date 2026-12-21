@@ -42,6 +42,10 @@ On first start the log shows a one-time setup token (also in `data/setup-token`)
 | `WA_TIMEZONE` | `UTC` | IANA name |
 | `WA_LOG_LEVEL`, `WA_LOG_RETENTION_DAYS` | `INFO`, `14` | |
 
+### Recording in the web page
+
+**Record new** opens a browser on the server and shows it in the page. Do the task once: clicks, typing, choices and Enter become steps, with locators and a fingerprint for each element. The tools beside the picture add a text check or a wait, undo the last step, mark the last click as one that changes something, or mark the last entry as secret. Password, one-time-code and similar fields are recorded as secret variables, never their contents. Pages outside the allowed domains are refused. **Save** stores it as version 1; **Test run** runs it in another browser. The automation's page lists runs, steps and screenshots, approvals, versions, **Edit** (step list and JSON) and **Export**.
+
 ### Automations
 
 An automation is a JSON file in a strict, versioned format: a start page, allowed domains, variables and a list of steps (`goto`, `click`, `fill`, `select`, `check`, `press`, `wait_for`, `assert`, `pause`, `scroll`). There are no scripts or expressions: placeholders are `{{ name }}` and nothing more. See [examples/automation-example.json](examples/automation-example.json).

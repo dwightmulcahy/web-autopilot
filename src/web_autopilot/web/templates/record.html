@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Recording: {{ draft.name }}{% endblock %}
+{% block wide %}wide{% endblock %}
+{% block content %}
+<div class="bar"><h1>Recording: {{ draft.name }}</h1>
+  <span>
+    <form method="post" action="/record/{{ live.id }}/save" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button>Save</button></form>
+    <form method="post" action="/record/{{ live.id }}/discard" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary">Discard</button></form>
+  </span></div>
+<div id="recorder" class="recorder" data-ws="/record/{{ live.id }}/ws">
+  <div class="screen-wrap">
+    <form id="go" class="urlbar"><input id="url" type="url" placeholder="{{ draft.start_url }}" aria-label="Go to address"><button>Go</button><button type="button" id="back" class="secondary">Back</button></form>
+    <img id="screen" alt="The recording browser" tabindex="0" draggable="false">
+    <p id="status" class="hint">Connecting…</p>
+  </div>
+  <aside>
+    <h2>Steps</h2>
+    <ol id="steps"></ol>
+    <div class="tools">
+      <form id="assert" class="inline"><input id="assert-text" placeholder="Text that must be on the page" aria-label="Text to check"><button>Check text</button></form>
+      <button type="button" data-cmd="wait_text" class="secondary" id="wait">Wait for that text</button>
+      <button type="button" data-cmd="undo" class="secondary">Undo last step</button>
+      <button type="button" data-cmd="effect" class="secondary">Last click changes something</button>
+      <button type="button" data-cmd="secret" class="secondary">Last entry was secret</button>
+    </div>
+    <ul id="notices" class="notices"></ul>
+  </aside>
+</div>
+<script src="/static/live.js"></script>
+{% endblock %}

@@ -1,0 +1,8 @@
+{
+  "name": "web-autopilot-js-tests",
+  "private": true,
+  "description": "Tests for the browser scripts in src/web_autopilot/web/static (run with Playwright's bundled Node).",
+  "devDependencies": {
+    "jsdom": "31.3.0"
+  }
+}
