@@ -248,6 +248,62 @@ class Behavior(Strict):
     window: tuple[Annotated[int, Field(ge=800, le=3840)], Annotated[int, Field(ge=600, le=2160)]] = (1366, 768)
 
 
+EMAIL = r"^[^@\s,;<>\"'()\[\]\\]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+$"
+
+
+class Condition(Strict):
+    """Compare a field of a row (dot path, e.g. price.amount) with a value. Numbers compare as numbers."""
+    field: Annotated[str, Field(pattern=r"^[a-z_][a-z0-9_]{0,39}(?:\.[a-z0-9_]{1,40}){0,3}$")]
+    op: Literal["eq", "ne", "lt", "le", "gt", "ge", "contains", "exists", "missing"]
+    value: Annotated[str, Field(max_length=200)] | int | float | bool | None = None
+
+    @model_validator(mode="after")
+    def _value(self):
+        if self.op in ("exists", "missing") and self.value is not None:
+            raise ValueError(f"{self.op} takes no value")
+        if self.op not in ("exists", "missing") and self.value is None:
+            raise ValueError(f"{self.op} needs a value")
+        return self
+
+
+def _template(text: str) -> str:
+    from jinja2 import TemplateSyntaxError
+    from jinja2.sandbox import SandboxedEnvironment
+    try:
+        SandboxedEnvironment().parse(text)
+    except TemplateSyntaxError as e:
+        raise ValueError(f"template error on line {e.lineno}: {e.message}") from None
+    return text
+
+
+class Notification(Strict):
+    """An email after a run. Recipients must also be in the server's allowed list; templates can't add any.
+    Messages wait for approval in the outbox unless auto_send is on."""
+    id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")] = Field(default_factory=lambda: uuidlib.uuid4().hex[:12])
+    when: Literal["changed", "succeeded", "failed", "always"] = "changed"
+    dataset: Annotated[str, Field(pattern=f"^{NAME}$")] | None = None
+    conditions: Annotated[list[Condition], Field(max_length=10)] = []    # rows that match all of them
+    to: Annotated[list[Annotated[str, Field(pattern=EMAIL, max_length=254)]], Field(min_length=1, max_length=5)]
+    subject: Annotated[str, Field(min_length=1, max_length=200)]
+    body: Annotated[str, Field(min_length=1, max_length=5000)]
+    auto_send: bool = False
+    min_interval_minutes: Annotated[int, Field(ge=0, le=10080)] = 0
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.conditions and not self.dataset:
+            raise ValueError("conditions need a dataset")
+        if self.when == "failed" and (self.dataset or self.conditions):
+            raise ValueError("a failed run has no data: drop dataset and conditions")
+        if "\n" in self.subject or "\r" in self.subject:
+            raise ValueError("the subject must be one line")
+        _template(self.subject)
+        _template(self.body)
+        if len({t.lower() for t in self.to}) != len(self.to):
+            raise ValueError("recipients repeat")
+        return self
+
+
 class Automation(Strict):
     schema_version: Literal[1] = 1
     uuid: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")] = Field(default_factory=lambda: uuidlib.uuid4().hex)
@@ -259,6 +315,7 @@ class Automation(Strict):
     steps: Annotated[list[Step], Field(min_length=1, max_length=MAX_STEPS)]
     limits: Limits = Limits()
     behavior: Behavior = Behavior()
+    notifications: Annotated[list[Notification], Field(max_length=10)] = []
 
     @field_validator("allowed_domains")
     @classmethod
@@ -288,6 +345,11 @@ class Automation(Strict):
         datasets = [s.name for s in self.steps if isinstance(s, Extract)]
         if len(set(datasets)) != len(datasets):
             raise ValueError("extract steps need different names")
+        for n in self.notifications:
+            if n.dataset and n.dataset not in datasets:
+                raise ValueError(f"notification {n.id}: no extract step named {n.dataset}")
+        if len({n.id for n in self.notifications}) != len(self.notifications):
+            raise ValueError("notification ids must be unique")
         if placeholders(self.start_url):
             raise ValueError("start_url can't contain placeholders")
         if not self.allows(self.start_url):

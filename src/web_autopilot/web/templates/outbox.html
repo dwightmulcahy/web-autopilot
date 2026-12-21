@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Outbox{% endblock %}
+{% block content %}
+<h1>Outbox</h1>
+<p class="hint">
+{% if smtp %}Email is set up.{% else %}Email isn't set up: set WA_SMTP_HOST, WA_SMTP_USER and WA_SMTP_PASSWORD.{% endif %}
+Allowed recipients: {{ recipients | join(', ') if recipients else 'none (set WA_NOTIFY_RECIPIENTS)' }}.
+{% if admin %}Alerts go to {{ admin }}.{% endif %}</p>
+{% if sent %}<p class="message" role="status">Test email queued. Refresh to see whether it was sent.</p>{% endif %}
+{% if admin %}<form method="post" action="/outbox-test" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary">Send a test email to {{ admin }}</button></form>{% endif %}
+{% if messages %}
+<table><thead><tr><th>#</th><th>Automation</th><th>To</th><th>Subject</th><th>Status</th><th>When</th></tr></thead><tbody>
+{% for m in messages %}<tr><td><a href="/outbox/{{ m.id }}">{{ m.id }}</a></td><td>{% if m.automation_id %}<a href="/automations/{{ m.automation_id }}">{{ m.name }}</a>{% if m.run_id %} <small><a href="/runs/{{ m.run_id }}">run #{{ m.run_id }}</a></small>{% endif %}{% else %}—{% endif %}</td>
+<td>{{ m.recipient }}</td><td>{{ m.subject or '—' }}</td><td><span class="status {{ m.status }}">{{ m.status.replace('_', ' ') }}</span></td><td><small>{{ m.created_at[:19].replace('T', ' ') }}</small></td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p>No messages yet. Add <code>notifications</code> to an automation to get email after runs.</p>{% endif %}
+{% endblock %}

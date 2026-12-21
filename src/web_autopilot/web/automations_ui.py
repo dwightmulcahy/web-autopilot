@@ -13,6 +13,7 @@ from .. import automations, db, security
 from .. import export as exports
 from ..core.egress import canonical_host
 from ..engine import schema
+from ..notify import outbox
 from ..live import Draft, LiveSession, LiveSessions, describe, frame_message
 from .app_constants import COOKIE
 from .context import Context
@@ -268,7 +269,8 @@ def register(app: FastAPI, ctx: Context) -> None:
         for out in outputs:
             out["flat"] = [exports.flatten(r) for r in out["rows"][:50]]
         return ctx.page(request, "run.html", session=session, run=run, steps=steps, labels=labels,
-                        live_status=run["status"] in ("queued", "running"), outputs=outputs)
+                        live_status=run["status"] in ("queued", "running"), outputs=outputs,
+                        messages=outbox.summary(con, run_id))
 
     @app.post("/runs/{run_id}/approve", dependencies=[Depends(ctx.same_origin)])
     def approve(run_id: int, csrf: str = Form(""), session=Depends(ctx.current), con=Depends(ctx.get_db)):

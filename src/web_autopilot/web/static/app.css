@@ -36,3 +36,5 @@ textarea { font: .85rem ui-monospace, monospace; padding: .6rem; border: 1px sol
 .editable button { padding: .15rem .5rem; font-size: .85rem; }
 @media (max-width: 60rem) { .recorder { grid-template-columns: 1fr; } }
 .data td, .data th { font-size: .9rem; } details { margin: .5rem 0 1rem; }
+pre.mail { white-space: pre-wrap; font: inherit; }
+.status.sent { background: #dcfce7; } .status.uncertain, .status.refused { background: #fef3c7; }

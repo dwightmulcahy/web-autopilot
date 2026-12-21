@@ -161,3 +161,27 @@ def test_outputs_are_stored_and_compared_with_the_previous_run(app, site):
 
 def out_at(con, run_id):
     return con.execute("SELECT created_at FROM run_outputs WHERE run_id = ?", (run_id,)).fetchone()[0]
+
+
+def test_notifications_are_sent_after_a_run(app, site, monkeypatch):
+    settings, con = app
+    settings = dataclasses.replace(settings, notify_recipients=("me@example.com",))
+    site.pages["/list"] = "<ul><li>SJO $89</li></ul>"
+    a = s.parse({"name": "notify", "start_url": site.url + "/list", "allowed_domains": ["127.0.0.1"],
+                 "steps": [{"type": "extract", "name": "fares", "mode": "list", "row": "li",
+                            "fields": [{"name": "price", "type": "money"}]}],
+                 "notifications": [{"when": "succeeded", "to": ["me@example.com"], "auto_send": True,
+                                    "subject": "{{ data.fares.count }} fare(s)", "body": "{{ data.fares.rows[0].price.amount }}"}]})
+    v = automations.save(con, a, "dwight")
+    sent = []
+    run_id = automations.create_run(con, v.automation_id, "manual", {}, None)
+    automations.execute(settings, run_id, transport=lambda *m: sent.append(m) or ("sent", "fake"))
+    assert [(m[0], m[1], m[2]) for m in sent] == [("me@example.com", "1 fare(s)", "89.00")]
+    run_id = automations.create_run(con, v.automation_id, "manual", {}, None)
+    automations.execute(settings, run_id)          # SMTP not set up: recorded as failed, the run still succeeds
+    assert con.execute("SELECT status FROM runs WHERE id = ?", (run_id,)).fetchone()[0] == "succeeded"
+    assert con.execute("SELECT status FROM outbox WHERE run_id = ?", (run_id,)).fetchone()[0] == "failed"
+    from web_autopilot.notify import outbox
+    monkeypatch.setattr(outbox, "queue_for_run", lambda *a: 1 / 0)
+    run_id = automations.create_run(con, v.automation_id, "manual", {}, None)
+    assert automations.execute(settings, run_id).status == "succeeded"

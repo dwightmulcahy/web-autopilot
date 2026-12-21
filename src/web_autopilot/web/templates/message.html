@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Message #{{ m.id }}{% endblock %}
+{% block content %}
+<h1>Message #{{ m.id }} <small><a href="/outbox">Outbox</a></small></h1>
+<p><span class="status {{ m.status }}">{{ m.status.replace('_', ' ') }}</span> to {{ m.recipient }}{% if m.detail %} · {{ m.detail }}{% endif %}
+{% if m.attempts %} · {{ m.attempts }} attempt(s){% endif %}</p>
+{% if m.run_id %}<p>From <a href="/runs/{{ m.run_id }}">run #{{ m.run_id }}</a> of <a href="/automations/{{ m.automation_id }}">{{ m.name }}</a>.</p>{% endif %}
+{% if m.subject %}<div class="card"><p><strong>{{ m.subject }}</strong></p><pre class="mail">{{ m.body }}</pre></div>{% endif %}
+<div class="bar">
+{% if m.status in ('awaiting_approval', 'failed') and m.body %}
+<form method="post" action="/outbox/{{ m.id }}/send" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button>{{ 'Send' if m.status == 'awaiting_approval' else 'Try again' }}</button></form>{% endif %}
+{% if m.status == 'uncertain' %}
+<p>The connection dropped while this was being sent, so it may have arrived. Check the recipient's inbox, then:</p>
+<form method="post" action="/outbox/{{ m.id }}/mark_sent" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button>It arrived</button></form>{% endif %}
+{% if m.status in ('awaiting_approval', 'failed', 'uncertain') %}
+<form method="post" action="/outbox/{{ m.id }}/discard" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary">Discard</button></form>{% endif %}
+</div>
+{% endblock %}
