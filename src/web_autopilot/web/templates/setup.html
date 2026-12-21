@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Set up Web Autopilot{% endblock %}
+{% block content %}
+<h1>Create the admin account</h1>
+<p>The setup token is in the container log and in <code>setup-token</code> in the data folder.</p>
+<form method="post" action="/setup" class="card">
+  <label>Setup token <input name="token" autocomplete="off" required></label>
+  <label>Username <input name="username" value="{{ username or '' }}" autocomplete="username" required maxlength="64"></label>
+  <label>Password <input name="password" type="password" autocomplete="new-password" required minlength="12"></label>
+  <label>Password again <input name="confirm" type="password" autocomplete="new-password" required minlength="12"></label>
+  <button>Create account</button>
+</form>
+{% endblock %}

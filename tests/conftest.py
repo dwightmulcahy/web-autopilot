@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -94,3 +95,22 @@ def config(tmp_path):
 def session(config):
     with BrowserSession(config, sleep=lambda s: None) as s:
         yield s
+
+
+@pytest.fixture(autouse=True)
+def close_databases(monkeypatch):
+    """Close every SQLite connection a test opened, so none is left to the garbage collector."""
+    made = []
+    real = sqlite3.connect
+
+    def tracking(*args, **kwargs):
+        con = real(*args, **kwargs)
+        made.append(con)
+        return con
+    monkeypatch.setattr(sqlite3, "connect", tracking)
+    yield
+    for con in made:
+        try:
+            con.close()
+        except sqlite3.ProgrammingError:    # opened by the app in another thread, and closed there
+            pass

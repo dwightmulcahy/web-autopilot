@@ -21,7 +21,27 @@ Python framework for small apps that operate websites. Extracted from swa-fare-w
 | `eventlog` | Keeps log records in SQLite; deletes old diagnostics | swa-fare-watcher |
 | `runner`, `lock`, `state` | Schedule with jitter, backoff, one run at a time, pause after a block | both |
 
-## Install
+## Run the app
+
+```bash
+pip install -e . && playwright install --with-deps chromium
+WA_DATA_DIR=./data WA_COOKIE_SECURE=false web-autopilot serve      # http://127.0.0.1:8080
+```
+
+On first start the log shows a one-time setup token (also in `data/setup-token`); open `/setup` to create the admin account, or run `web-autopilot create-admin NAME`. `web-autopilot check` reports whether the app can run here; `web-autopilot migrate` upgrades the database.
+
+| Setting | Default | |
+|---|---|---|
+| `WA_DATA_DIR` | `data` | Database, secret key, browser profiles, logs. Owner-only. |
+| `WA_HOST`, `WA_PORT` | `127.0.0.1`, `8080` | |
+| `WA_COOKIE_SECURE` | `true` | `false` only for plain-http use on a trusted LAN |
+| `WA_SESSION_HOURS` | `12` | |
+| `WA_TIMEZONE` | `UTC` | IANA name |
+| `WA_LOG_LEVEL`, `WA_LOG_RETENTION_DAYS` | `INFO`, `14` | |
+
+## Use the framework in your own code
+
+
 
 ```bash
 pip install "web-autopilot @ git+https://github.com/dwightmulcahy/web-autopilot"

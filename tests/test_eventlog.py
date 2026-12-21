@@ -57,3 +57,9 @@ def test_row_limit(tmp_path):
         handler.handle(logging.makeLogRecord({"msg": str(i), "levelno": 20, "name": "t"}))
     handler.prune()
     assert [e["message"] for e in handler.recent()] == ["5", "4", "3"]
+
+
+def test_event_log_file_is_private(tmp_path):
+    EventLog(tmp_path / "new")
+    assert (tmp_path / "new").stat().st_mode & 0o777 == 0o700
+    assert (tmp_path / "new" / "events.db").stat().st_mode & 0o777 == 0o600
