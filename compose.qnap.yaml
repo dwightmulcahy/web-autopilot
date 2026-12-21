@@ -1,0 +1,28 @@
+# QNAP Container Station: pulls the published image. Copy docker/seccomp-chromium.json next to this file.
+services:
+  app:
+    image: ${IMAGE:-ghcr.io/dwightmulcahy/web-autopilot:latest}
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    volumes:
+      - ${QNAP_DATA_DIR:-/share/Container/web-autopilot/data}:/data
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=${SECCOMP_PROFILE:-./seccomp-chromium.json}
+    pids_limit: 512
+    mem_limit: 1g
+    shm_size: 512m
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

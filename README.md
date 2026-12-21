@@ -39,6 +39,16 @@ On first start the log shows a one-time setup token (also in `data/setup-token`)
 | `WA_TIMEZONE` | `UTC` | IANA name |
 | `WA_LOG_LEVEL`, `WA_LOG_RETENTION_DAYS` | `INFO`, `14` | |
 
+### In Docker
+
+```bash
+cp .env.example .env
+docker compose up -d --build        # or compose.qnap.yaml to pull ghcr.io/dwightmulcahy/web-autopilot
+docker compose logs app | grep "setup token"
+```
+
+The container runs as uid 1000 with a read-only root, no capabilities and `no-new-privileges`. Its seccomp profile is Docker's default plus the four calls Chromium's sandbox needs (`docker/README.md`); the host must allow unprivileged user namespaces (Ubuntu 24.04: `sysctl kernel.apparmor_restrict_unprivileged_userns=0`). Images are built natively for amd64 and arm64.
+
 ## Use the framework in your own code
 
 

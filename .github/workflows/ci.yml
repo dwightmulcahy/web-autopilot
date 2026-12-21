@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.13"]
+        python: ["3.11", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -48,7 +48,7 @@ jobs:
       - name: Core coverage >= 95%
         run: coverage report --include="src/web_autopilot/core/*" --fail-under=95
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: matrix.python == '3.13' && always()
+        if: matrix.python == '3.15' && always()
         with:
           name: coverage
           path: |
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.13"
+          python-version: "3.15"
       - run: pip install build
       - run: python -m build
       - name: The wheel installs and imports
@@ -76,3 +76,69 @@ jobs:
           name: dist
           path: dist/
           retention-days: 7
+
+  compose:
+    name: Validate Compose files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: cp .env.example .env
+      - run: docker compose -f compose.yaml config --quiet
+      - run: docker compose -f compose.qnap.yaml config --quiet
+
+  container:
+    name: Container (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }     # native: emulation doesn't prove the browser runs
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Allow user namespaces for Chromium's sandbox (Ubuntu 24.04 restricts them)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build image (no publish)
+        run: docker build --build-arg APT_REFRESH="$(date -u +%F)" --tag web-autopilot:ci .
+      - name: Start hardened container
+        run: |
+          mkdir data && sudo chown 1000 data && sudo chmod 700 data
+          docker run -d --name app -p 8080:8080 -v "$PWD/data:/data" --init --read-only \
+            --tmpfs /tmp:rw,nosuid,nodev,size=512m,mode=1777 --cap-drop ALL \
+            --security-opt no-new-privileges:true --security-opt seccomp=docker/seccomp-chromium.json \
+            --pids-limit 512 --memory 1g --shm-size 512m web-autopilot:ci
+      - name: Health and first-run setup
+        run: |
+          for i in $(seq 30); do curl -fsS http://localhost:8080/health && break; sleep 2; done
+          curl -fsS http://localhost:8080/health | grep -q '"schema":1'
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:8080/login)" = "http://localhost:8080/setup"
+          docker logs app 2>&1 | grep -q "setup token"
+      - name: Readiness check inside the container
+        run: docker exec app web-autopilot check
+      - name: Headed, sandboxed browser behind the egress guard, inside the hardened container
+        run: docker exec -i app python - < docker/smoke.py
+      - name: Data files are owner-only
+        run: |
+          docker exec app stat -c '%a %n' /data /data/app.db /data/secret.key /data/events.db /data/setup-token | tee modes
+          test "$(awk '{print $1}' modes | tr '\n' ' ')" = "700 600 600 600 600 "
+      - name: Data survives a restart
+        run: |
+          before="$(sudo cat data/setup-token)"
+          docker restart app
+          for i in $(seq 30); do curl -fsS http://localhost:8080/health && break; sleep 2; done
+          test "$(sudo cat data/setup-token)" = "$before"
+      - name: Vulnerability scan
+        if: matrix.arch == 'amd64'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: web-autopilot:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          scanners: vuln
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+      - name: Container logs
+        if: failure()
+        run: docker logs app
