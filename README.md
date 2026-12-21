@@ -46,6 +46,7 @@ On first start the log shows a one-time setup token (also in `data/setup-token`)
 | `WA_NOTIFY_RECIPIENTS` | none | Comma-separated: the only addresses notifications may go to |
 | `WA_ADMIN_EMAIL` | none | Alerts about blocked runs and failed scheduled runs |
 | `WA_BASE_URL` | none | This app's address, for links in emails |
+| `WA_RUN_RETENTION_DAYS`, `WA_SCREENSHOT_RETENTION_DAYS` | `180`, `30` | |
 
 ### Recording in the web page
 
@@ -80,6 +81,16 @@ An automation's page has a **Schedule**: every N minutes (15 or more), at set ti
 - **Restarts:** a run in progress when the app stopped is marked interrupted and isn't repeated. Times missed while the app was down are recorded as missed. With **catch up**, only the latest missed time runs, and nothing older than two days is planned.
 - **Watchdog:** a run that outlives its time limit plus two minutes is cancelled.
 - **Blocks:** a blocked run pauses the schedule until you resume it on the automation's page.
+
+### Run history and retention
+
+**Runs** lists every run, filtered by automation, status and kind. Each run page shows its steps, screenshots of failed steps, extracted data, changes and notification status. Old records are deleted hourly (or with `web-autopilot cleanup`):
+
+- runs, with their data and messages, after `WA_RUN_RETENTION_DAYS` (default 180);
+- screenshots after `WA_SCREENSHOT_RETENTION_DAYS` (default 30);
+- finished jobs and messages after the run retention period.
+
+The latest run of each automation, and the run holding each dataset's latest data, are always kept.
 
 ### Notifications
 

@@ -165,6 +165,17 @@ def approve(settings: Settings, run_id: int) -> int:
     return 0
 
 
+def cleanup(settings: Settings) -> int:
+    from . import retention
+    con = _open(settings)
+    try:
+        counts = retention.cleanup(settings, con)
+    finally:
+        con.close()
+    print("removed " + ", ".join(f"{v} {k}" for k, v in counts.items()))
+    return 0
+
+
 def check(settings: Settings) -> int:
     """Readiness report: exit 1 if anything that stops the app is wrong."""
     rows: list[tuple[str, bool, str]] = []
@@ -186,6 +197,10 @@ def check(settings: Settings) -> int:
     rows.append(("virtual display", bool(shutil.which("Xvfb")), shutil.which("Xvfb") or "Xvfb not installed"))
     root = hasattr(os, "geteuid") and os.geteuid() == 0
     rows.append(("browser sandbox", not root, "running as root: the sandbox can't run" if root else "non-root user"))
+    rows.append(("email", True, f"{settings.smtp_host} as {settings.smtp_user}" if settings.smtp_configured
+                 else "not set up: notifications are kept in the outbox"))
+    rows.append(("retention", True, f"runs {settings.run_retention_days} days, screenshots "
+                 f"{settings.screenshot_retention_days} days"))
     rows.append(("cookies", True, "https only" if settings.cookie_secure else "also over plain http (LAN only)"))
     for name in settings.unknown:
         rows.append(("setting", True, f"unknown {name} ignored"))
@@ -216,6 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     runner.add_argument("--secret", action="append", default=[], metavar="NAME", help="ask for a secret variable")
     appr = sub.add_parser("approve", help="approve the steps a run stopped for")
     appr.add_argument("run_id", type=int)
+    sub.add_parser("cleanup", help="delete runs, screenshots and messages older than the retention settings")
     args = parser.parse_args(argv)
     settings = _settings()
     if args.command == "serve":
@@ -234,6 +250,8 @@ def main(argv: list[str] | None = None) -> int:
         return run(settings, args.automation, args.test, args.var, args.secret)
     if args.command == "approve":
         return approve(settings, args.run_id)
+    if args.command == "cleanup":
+        return cleanup(settings)
     return check(settings)
 
 

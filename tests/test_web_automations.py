@@ -388,3 +388,21 @@ def test_a_scheduled_run_goes_through_the_runner(app):
         time.sleep(0.05)
     assert con.execute("SELECT status, detail FROM jobs").fetchone()[:] == ("done", "run succeeded")
     con.close()
+
+
+def test_run_history_filters_and_pages(app):
+    page_url = import_(app, definition(app.site)).headers["location"]
+    aid = int(page_url.rsplit("/", 1)[1])
+    con = db.connect(app.settings.db_path)
+    ids = [automations.create_run(con, aid, "scheduled" if i % 2 else "manual", {}, None) for i in range(55)]
+    with db.transaction(con):
+        con.execute("UPDATE runs SET status = 'failed', error_kind = 'timeout' WHERE id = ?", (ids[0],))
+    con.close()
+    first = text(app.get("/runs"))
+    assert first.count('href="/runs/') == 50 and f"/runs?before={ids[5]}" in first
+    assert text(app.get(f"/runs?before={ids[5]}")).count('href="/runs/') == 5
+    failed = text(app.get(f"/runs?status=failed&automation={aid}"))
+    assert failed.count('href="/runs/') == 1 and "timeout" in failed
+    scheduled = text(app.get("/runs?kind=scheduled&status=bogus&automation=x"))
+    assert scheduled.count('href="/runs/') == 27 and "/runs?before=" not in scheduled
+    assert "No runs match" in text(app.get("/runs?automation=999"))

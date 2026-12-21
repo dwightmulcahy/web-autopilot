@@ -234,9 +234,11 @@ class Scheduler:
 
     def __init__(self, settings: Settings, start_run: Callable[[int], Callable[[], bool]],
                  cancel_run: Callable[[int], bool], clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-                 busy: Callable[[], bool] = lambda: False):
+                 busy: Callable[[], bool] = lambda: False,
+                 maintenance: Callable[[sqlite3.Connection], object] | None = None):
         self.settings, self.start_run, self.cancel_run, self.clock = settings, start_run, cancel_run, clock
         self.busy = busy        # another (manual) run is going: wait
+        self.maintenance, self._maintained = maintenance, datetime.min.replace(tzinfo=UTC)   # hourly
         self.owner = f"{socket.gethostname()}:{os.getpid()}"
         self._active: dict[int, Callable[[], bool]] = {}    # job id -> finished?
         self._stop = threading.Event()
@@ -342,6 +344,9 @@ class Scheduler:
         try:
             self.plan(con)
             self.work(con)
+            if self.maintenance and self.clock() - self._maintained > timedelta(hours=1):
+                self._maintained = self.clock()
+                self.maintenance(con)
         except Exception:
             log.exception("Scheduler tick failed")
         finally:

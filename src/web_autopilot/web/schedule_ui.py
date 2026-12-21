@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 
-from .. import automations, scheduler
+from .. import automations, retention, scheduler
 from .context import Context
 
 
@@ -14,7 +14,8 @@ def register(app: FastAPI, ctx: Context) -> None:
 
     def start_run(run_id: int):
         return runner.submit(run_id, {}).done
-    app.state.scheduler = scheduler.Scheduler(ctx.settings, start_run, runner.cancel, busy=runner.busy)
+    app.state.scheduler = scheduler.Scheduler(ctx.settings, start_run, runner.cancel, busy=runner.busy,
+                                              maintenance=lambda con: retention.cleanup(ctx.settings, con))
 
     def back(automation_id: int, error: str | None = None) -> RedirectResponse:
         query = f"?schedule_error={quote(error)}" if error else ""
