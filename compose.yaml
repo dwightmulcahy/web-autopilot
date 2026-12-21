@@ -1,0 +1,29 @@
+# Local build. `docker compose up -d --build`, then open http://localhost:8080
+services:
+  app:
+    build: .
+    image: ${IMAGE:-web-autopilot:local}
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    volumes:
+      - ${DATA_DIR:-./data}:/data          # database, secret key, browser profiles, logs (owner-only)
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./docker/seccomp-chromium.json    # Docker's default plus what Chromium's sandbox needs
+    pids_limit: 512
+    mem_limit: 1g
+    shm_size: 512m
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
