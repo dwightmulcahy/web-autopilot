@@ -111,6 +111,7 @@ apt-get install -y --no-install-recommends xvfb fonts-liberation fonts-liberatio
 ## Behaviour to know
 
 - **Blocked means stop.** On HTTP 403/429 or a challenge page, `Blocked` is raised and the runner pauses for 36 hours, even with `force=True`. There is no CAPTCHA solving or browser-fingerprint masking, so sites can tell that the browser is automated.
+- **Private networks are off limits.** All browser traffic goes through a local proxy that resolves each host, refuses loopback, private, link-local and cloud-metadata addresses, and connects only to the address it checked. Default: any public host, https only, ports 443 and 80. `BrowserConfig(egress=EgressPolicy(allowed_hosts=(".example.com",)))` narrows it; `test_hosts` is for local test sites only.
 - **One sign-in attempt per run.** A wrong password isn't retried, so accounts don't get locked. Credentials are only typed on the login URL's domain (or `LoginSpec.hosts`).
 - **Codes.** Only mail that arrived after the sign-in was submitted counts, from the sender's real address. Gmail needs an [app password](https://support.google.com/accounts/answer/185833), which gives access to the whole mailbox: a separate mailbox for codes is safer.
 - **`data/` is private.** Profiles hold login cookies and screenshots can show account details.
