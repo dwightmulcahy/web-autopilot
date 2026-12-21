@@ -11,6 +11,7 @@ from .lock import RunLock
 from .login import Credentials, LoginFlow, LoginResult, LoginSpec, console_assist, email_codes
 from .mail import Mailer, render_notice
 from .otp import EmailCodeReader, extract_code
+from .pacing import daily_budget, habit_windows, step_pause, visit_order
 from .protection import identify as identify_protection
 from .report import ChangeReporter
 from .runner import JobRunner, Outcome, Schedule
@@ -22,6 +23,6 @@ __all__ = [
     "Credentials",
     "EmailCodeReader", "EventLog", "Human", "JobRunner", "LoginFailed", "LoginFlow", "LoginResult", "LoginSpec",
     "MailboxError", "Mailer", "Outcome", "PageContract", "PageBudgetExceeded", "PageContractError", "RunLock", "Schedule", "StateStore", "StepLog",
-    "StructureChange", "StructureWatch", "console_assist", "container_of", "css", "email_codes", "extract_code", "find", "identify_protection",
-    "label", "page_text", "parse_cookies", "persona", "placeholder", "render_notice", "role", "text", "type_checked",
+    "StructureChange", "StructureWatch", "console_assist", "daily_budget", "container_of", "css", "email_codes", "extract_code", "find", "habit_windows", "identify_protection",
+    "label", "page_text", "parse_cookies", "persona", "placeholder", "render_notice", "role", "step_pause", "text", "type_checked", "visit_order",
 ]
