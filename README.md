@@ -12,7 +12,11 @@ Python framework for small apps that operate websites. Extracted from swa-fare-w
 | `find` | Finds elements by role, label or CSS, in order; checked typing | swa-fare-watcher |
 | `login` | Sign-in described by a `LoginSpec`, including one-time codes (one box or one per digit) | both |
 | `otp` | Reads codes from Gmail or any IMAP mailbox | noip-bot |
-| `contract` | Detects changed pages | both |
+| `cookies` | Imports a login from another browser | swa-fare-watcher |
+| `contract`, `report` | Detects changed pages and emails a screenshot and the HTML | both |
+| `mail` | Sends HTML email with attachments over Gmail or any SMTP server | swa-fare-watcher |
+| `steps` | Numbered steps, screenshots and requests of one run | swa-fare-watcher |
+| `eventlog` | Keeps log records in SQLite; deletes old diagnostics | swa-fare-watcher |
 | `runner`, `lock`, `state` | Schedule with jitter, backoff, one run at a time, pause after a block | both |
 
 ## Install
@@ -45,6 +49,26 @@ JobRunner("report", job, BrowserConfig(profile="report"), Schedule(every=timedel
 ```
 
 [`examples/noip_hosts.py`](examples/noip_hosts.py) is a complete one.
+
+### Optional pieces
+
+```python
+logging.getLogger().addHandler(EventLog("data"))            # data/events.db, kept 14 days
+
+config = BrowserConfig(profile="report", channel="chrome",  # falls back to Playwright's Chromium
+                       cookies=parse_cookies(Path("export.json").read_text(), "example.com"))
+
+mailer = Mailer("bot@gmail.com", app_password)
+store = StateStore("data/changes.json")
+changes = ChangeReporter(store, mailer, to="me@gmail.com")
+
+def job(session):
+    steps = StepLog(session, "login")                       # data/steps/login-<time>/
+    steps.watch_network("example.com")
+    LoginFlow(session, LOGIN, creds, codes, manual_assist=console_assist, steps=steps).run().raise_for_status()
+    changes.contract(session, PageContract("report", {"table": "#report"}))
+    changes.structure(session, StructureWatch(store), "report")
+```
 
 ## Behaviour to know
 

@@ -51,7 +51,7 @@ class Site(BaseHTTPRequestHandler):
             if form.get("password") != ["s3cret Pass!"]:
                 self.reply(LOGIN.format(msg="The password you entered is incorrect."))
             elif self.server.needs_code:
-                self.reply("", 303, [("Location", "/code")])
+                self.reply("", 303, [("Location", "/choose" if self.server.choose else "/code")])
             else:
                 self.reply("", 303, cookie)
         elif form.get("code") == ["482913"]:
@@ -66,8 +66,9 @@ class Site(BaseHTTPRequestHandler):
 @pytest.fixture
 def site():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
-    server.boxes = server.needs_code = False
-    server.posts, server.pages = [], {}
+    server.boxes = server.needs_code = server.choose = False
+    server.posts = []
+    server.pages = {"/choose": "<h1>Verify it's you</h1><a href=/code>Text me</a>"}
     server.url = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server

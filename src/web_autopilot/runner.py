@@ -76,7 +76,7 @@ class JobRunner:
         return outcome
 
     def _run(self):
-        value = error = None
+        value = error = shot = None
         try:
             with self.session_factory(self.browser) as session:
                 try:
@@ -84,15 +84,15 @@ class JobRunner:
                 except Blocked:
                     raise
                 except Exception:
-                    session.screenshot(f"{self.name}-failed")
+                    shot = session.screenshot(f"{self.name}-failed")
                     raise
             status = "ok"
         except Blocked as e:
             status, error = "blocked", e
-            log.error("%s: %s", self.name, e)
+            log.error("%s: %s", self.name, e, extra={"attachment": e.screenshot})
         except Exception as e:
             status, error = "failed", e
-            log.exception("%s failed", self.name)
+            log.exception("%s failed", self.name, extra={"attachment": shot})
         failures = 0 if status == "ok" else self.state.get("failures", 0) + 1
         next_at = self.now() + self.schedule.delay(status, failures)
         self.state.update({"status": status, "failures": failures, "next_at": next_at.isoformat(),
