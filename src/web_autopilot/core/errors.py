@@ -14,6 +14,14 @@ class Blocked(AutopilotError):
         self.protection = protection or {}      # {vendor: [cookie/header names]}, informational
 
 
+class EgressDenied(AutopilotError):
+    """The egress policy doesn't allow the browser to reach this host."""
+
+    def __init__(self, host, reason):
+        super().__init__(f"{host or '?'}: {reason}")
+        self.host, self.reason = host, reason
+
+
 class ElementCovered(AutopilotError):
     """A click wouldn't reach the element (a banner or dialog is on top of it, or it was removed)."""
 

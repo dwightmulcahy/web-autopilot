@@ -5,7 +5,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from web_autopilot.core import BrowserConfig, BrowserSession
+from web_autopilot.core import BrowserConfig, BrowserSession, EgressPolicy
 
 LOGIN = """<title>Log in</title><p>{msg}</p><form method=post action=/login>
 <label>Username <input name=username></label><label>Password <input name=password type=password></label>
@@ -31,6 +31,7 @@ class Site(BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
     def do_GET(self):
+        self.server.paths.append(self.path)
         signed_in = "sid=1" in self.headers.get("Cookie", "")
         if self.path == "/login":
             self.reply(HOME if signed_in else LOGIN.format(msg=""))
@@ -67,7 +68,7 @@ class Site(BaseHTTPRequestHandler):
 def site():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
     server.boxes = server.needs_code = server.choose = False
-    server.posts = []
+    server.posts, server.paths = [], []
     server.pages = {"/choose": "<h1>Verify it's you</h1><a href=/code>Text me</a>"}
     server.url = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -79,6 +80,7 @@ def site():
 @pytest.fixture
 def config(tmp_path):
     return BrowserConfig(data_dir=tmp_path, profile="test", headless=True, timeout=10,
+                         egress=EgressPolicy(test_hosts=("127.0.0.1", "localhost")),
                          executable_path=os.environ.get("AUTOPILOT_TEST_BROWSER"))
 
 

@@ -20,6 +20,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from . import protection
+from .egress import EgressPolicy, EgressProxy
 from .errors import Blocked, PageBudgetExceeded
 from .human import Human, persona
 from .lock import RunLock
@@ -72,6 +73,8 @@ class BrowserConfig:
     max_pages_per_day: int | tuple[int, int] | None = None  # open() calls per profile per day; (lo, hi) = varies by day
     min_page_interval: float | tuple[float, float] = 0.0    # seconds between open() calls; (lo, hi) = step_pause
     restore_chrome_defaults: bool = False
+    # Where the browser may connect; None turns the guard off. Default: any public host over https.
+    egress: EgressPolicy | None = field(default_factory=EgressPolicy)
     # Added to the defaults, after them. A list, or one string split like a shell command line
     # (e.g. from an environment variable).
     extra_args: list[str] | str = field(default_factory=list)                 # added to DEFAULT_ARGS
@@ -105,6 +108,7 @@ class BrowserSession:
         self.page = self.human = self.context = None
         self._pw = self._xvfb = self._lock = self._tmp = None
         self._headers, self._last_open = {}, None
+        self.egress = None
 
     def __enter__(self):
         try:
@@ -132,8 +136,14 @@ class BrowserSession:
         env = dict(os.environ)
         if not c.headless and sys.platform.startswith("linux") and not env.get("DISPLAY"):
             self._xvfb, env["DISPLAY"] = start_xvfb(c.screen)
+        options = self._options(env)
+        if c.egress is not None:
+            self.egress = EgressProxy(c.egress).start()
+            # Playwright also sends loopback through the proxy (<-loopback>); WebRTC UDP would bypass it.
+            options["proxy"] = {"server": self.egress.url}
+            options["args"] = [*options["args"], "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]
         self._pw = sync_playwright().start()
-        self.context = self._launch(str(profile_dir), self._options(env))
+        self.context = self._launch(str(profile_dir), options)
         self.context.on("request", self._note_request)
         self.context.set_default_timeout(c.timeout * 1000)
         self._import_cookies()
@@ -236,6 +246,8 @@ class BrowserSession:
                 step()
             except Exception as e:      # a crashed browser must not stop the rest of the clean-up
                 log.warning("Closing the browser: %s", str(e).splitlines()[0] if str(e) else e)
+        if self.egress:
+            self.egress.stop()
         if self._xvfb:
             self._xvfb.terminate()
             try:
@@ -247,11 +259,14 @@ class BrowserSession:
             self._lock.release()
         if self._tmp:
             shutil.rmtree(self._tmp, ignore_errors=True)
-        self.context = self._pw = self._xvfb = self._lock = self._tmp = None
+        self.context = self._pw = self._xvfb = self._lock = self._tmp = self.egress = None
 
     # ---------- pages ----------
     def open(self, url, where=None, look_around=False):
-        """Go to `url`; raises Blocked on a challenge page. look_around=True scrolls and reads a little."""
+        """Go to `url`; raises Blocked on a challenge page and EgressDenied for a host the policy doesn't allow.
+        look_around=True scrolls and reads a little."""
+        if self.config.egress is not None:
+            self.config.egress.check_url(url)
         self._pace()
         response = self.page.goto(url, wait_until="domcontentloaded")
         self.check_blocked(where or url.split("?")[0], response)
