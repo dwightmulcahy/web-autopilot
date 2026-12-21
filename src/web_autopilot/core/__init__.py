@@ -5,7 +5,7 @@ from .contract import PageContract, StructureChange, StructureWatch
 from .cookies import parse_cookies
 from .egress import EgressPolicy
 from .errors import (AlreadyRunning, AutopilotError, Blocked, EgressDenied, ElementCovered, LoginFailed, MailboxError,
-                     PageBudgetExceeded, PageContractError)
+                     PageBudgetExceeded, PageContractError, SandboxUnavailable)
 from .eventlog import EventLog
 from .find import container_of, css, find, label, page_text, placeholder, role, text, type_checked
 from .human import Human, persona
@@ -24,7 +24,7 @@ __all__ = [
     "AlreadyRunning", "AutopilotError", "Blocked", "BrowserConfig", "BrowserSession", "ChangeReporter",
     "Credentials",
     "EgressDenied", "EgressPolicy", "ElementCovered", "EmailCodeReader", "EventLog", "Human", "JobRunner", "LoginFailed", "LoginFlow", "LoginResult", "LoginSpec",
-    "MailboxError", "Mailer", "Outcome", "PageContract", "PageBudgetExceeded", "PageContractError", "RunLock", "Schedule", "StateStore", "StepLog",
+    "MailboxError", "Mailer", "Outcome", "PageContract", "PageBudgetExceeded", "PageContractError", "RunLock", "SandboxUnavailable", "Schedule", "StateStore", "StepLog",
     "StructureChange", "StructureWatch", "console_assist", "daily_budget", "container_of", "css", "email_codes", "extract_code", "find", "habit_windows", "identify_protection",
     "label", "page_text", "parse_cookies", "persona", "placeholder", "render_notice", "role", "step_pause", "text", "type_checked", "visit_order",
 ]

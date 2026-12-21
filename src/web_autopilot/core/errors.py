@@ -14,6 +14,10 @@ class Blocked(AutopilotError):
         self.protection = protection or {}      # {vendor: [cookie/header names]}, informational
 
 
+class SandboxUnavailable(AutopilotError):
+    """Chromium's sandbox can't run here (as root, or without user namespaces)."""
+
+
 class EgressDenied(AutopilotError):
     """The egress policy doesn't allow the browser to reach this host."""
 

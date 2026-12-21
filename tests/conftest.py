@@ -1,4 +1,5 @@
 import os
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
@@ -77,10 +78,15 @@ def site():
     server.server_close()
 
 
+AS_ROOT = sys.platform != "win32" and os.geteuid() == 0
+if AS_ROOT and os.environ.get("AUTOPILOT_REQUIRE_SANDBOX"):
+    raise RuntimeError("AUTOPILOT_REQUIRE_SANDBOX is set but tests run as root, so the sandboxed browser test can't run")
+
+
 @pytest.fixture
 def config(tmp_path):
     return BrowserConfig(data_dir=tmp_path, profile="test", headless=True, timeout=10,
-                         egress=EgressPolicy(test_hosts=("127.0.0.1", "localhost")),
+                         egress=EgressPolicy(test_hosts=("127.0.0.1", "localhost")), sandbox=not AS_ROOT,
                          executable_path=os.environ.get("AUTOPILOT_TEST_BROWSER"))
 
 

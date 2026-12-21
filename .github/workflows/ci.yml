@@ -37,7 +37,11 @@ jobs:
           ruff check . --select F
           pyflakes src scripts tests examples
       - run: playwright install --with-deps chromium
+      - name: Allow user namespaces for Chromium's sandbox (Ubuntu 24.04 restricts them)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: python -m pytest -q
+        env:
+          AUTOPILOT_REQUIRE_SANDBOX: "1"
 
   package:
     name: Build package
