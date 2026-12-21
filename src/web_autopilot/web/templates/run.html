@@ -19,5 +19,21 @@
 <td>{% if s.screenshot %}<a href="/artifacts/{{ s.screenshot }}"><img class="thumb" src="/artifacts/{{ s.screenshot }}" alt="Screenshot of step {{ s.idx + 1 }}"></a>{% endif %}</td></tr>
 {% endfor %}
 </tbody></table>
+{% for out in outputs %}
+<h2>{{ out.name }} <small>{{ out.count }} row(s) · {{ out.summary }}</small></h2>
+{% set rows = out.flat %}
+{% if rows %}
+<table class="data"><thead><tr>{% for col in rows[0].keys() %}<th>{{ col }}</th>{% endfor %}</tr></thead><tbody>
+{% for r in rows %}<tr>{% for col in rows[0].keys() %}<td>{{ r.get(col) if r.get(col) is not none else '' }}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table>
+{% if out.count > 50 %}<p class="hint">First 50 of {{ out.count }} rows.</p>{% endif %}
+{% endif %}
+{% if not out.changes.first and (out.changes.counts.changed or out.changes.counts.added or out.changes.counts.removed) %}
+<details><summary>What changed since the previous run</summary>
+<ul>{% for c in out.changes.changed[:20] %}<li>{{ c.key | tojson if c.key else 'a row' }}: {% for f, pair in c.fields.items() %}{{ f }} {{ pair[0] | tojson }} → {{ pair[1] | tojson }}{% if not loop.last %}, {% endif %}{% endfor %}</li>{% endfor %}
+{% for r in out.changes.added[:20] %}<li>added: {{ r | tojson }}</li>{% endfor %}
+{% for r in out.changes.removed[:20] %}<li>removed: {{ r | tojson }}</li>{% endfor %}</ul></details>
+{% endif %}
+{% endfor %}
 <p class="hint">{{ run.pages }} page(s) loaded{% if run.finished_at %} · finished {{ run.finished_at[:19].replace('T', ' ') }}{% endif %}</p>
 {% endblock %}

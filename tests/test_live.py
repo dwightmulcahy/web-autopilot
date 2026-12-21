@@ -74,6 +74,22 @@ def test_tools():
     r.navigated("https://shop.example.com/x", 0)
 
 
+def test_extract_next_click():
+    r = Recording(draft())
+    texts = ["$89.00", "1,234", "SJO to LIR", "$12.00", ""]
+    for text in texts:
+        r.extract_next = True
+        r.event({"type": "click", "target": T | {"fingerprint": {"tag": "span", "text": text}}}, None, 0)
+    assert not r.extract_next
+    assert [(s["name"], s["fields"][0]["type"]) for s in r.steps] == [
+        ("v_89_00", "money"), ("v_1_234", "number"), ("sjo_to_lir", "text"), ("v_12_00", "money"), ("value", "text")]
+    assert describe(r.steps[2]) == "read sjo_to_lir (field from '#q')"
+    r.extract_next = True
+    r.event({"type": "click", "target": T | {"fingerprint": {"tag": "span", "text": "$89.00"}}}, None, 0)
+    assert r.steps[-1]["name"] == "v_89_00_2" and any("Reading this element" in n for n in r.notices)
+    assert len(r.build().steps) == 6
+
+
 def test_descriptions_and_names():
     assert describe({"type": "fill", "target": {"candidates": [{"kind": "label", "value": "^From$"}]}, "value": "BOS"}) \
         == "fill 'From' with 'BOS'"
@@ -185,6 +201,9 @@ def test_recording_through_the_live_view(live_session, recsite):
     s.send({"t": "key", "key": "Enter", "mods": ["Control", "Bogus"]})
     s.send({"t": "key", "key": "F13"})
     s.send({"t": "key", "key": " "})
+    s.send({"t": "extract_next"})
+    click(s, "go")
+    wait_until(lambda: any(step.startswith("read ") for step in s.snapshot()["steps"]))
     s.send({"t": "goto", "url": "https://evil.example/"})
     s.send({"t": "goto", "url": recsite.url + "/rec"})
     s.send({"t": "wait_text", "text": "Find"})

@@ -44,11 +44,11 @@ On first start the log shows a one-time setup token (also in `data/setup-token`)
 
 ### Recording in the web page
 
-**Record new** opens a browser on the server and shows it in the page. Do the task once: clicks, typing, choices and Enter become steps, with locators and a fingerprint for each element. The tools beside the picture add a text check or a wait, undo the last step, mark the last click as one that changes something, or mark the last entry as secret. Password, one-time-code and similar fields are recorded as secret variables, never their contents. Pages outside the allowed domains are refused. **Save** stores it as version 1; **Test run** runs it in another browser. The automation's page lists runs, steps and screenshots, approvals, versions, **Edit** (step list and JSON) and **Export**.
+**Record new** opens a browser on the server and shows it in the page. Do the task once: clicks, typing, choices and Enter become steps, with locators and a fingerprint for each element. The tools beside the picture add a text check or a wait, read the value of the next element clicked, undo the last step, mark the last click as one that changes something, or mark the last entry as secret. Password, one-time-code and similar fields are recorded as secret variables, never their contents. Pages outside the allowed domains are refused. **Save** stores it as version 1; **Test run** runs it in another browser. The automation's page lists runs, steps and screenshots, approvals, versions, **Edit** (step list and JSON) and **Export**.
 
 ### Automations
 
-An automation is a JSON file in a strict, versioned format: a start page, allowed domains, variables and a list of steps (`goto`, `click`, `fill`, `select`, `check`, `press`, `wait_for`, `assert`, `pause`, `scroll`). There are no scripts or expressions: placeholders are `{{ name }}` and nothing more. See [examples/automation-example.json](examples/automation-example.json).
+An automation is a JSON file in a strict, versioned format: a start page, allowed domains, variables and a list of steps (`goto`, `click`, `fill`, `select`, `check`, `press`, `wait_for`, `assert`, `pause`, `scroll`, `extract`). There are no scripts or expressions: placeholders are `{{ name }}` and nothing more. See [examples/automation-example.json](examples/automation-example.json).
 
 ```bash
 web-autopilot import examples/automation-example.json     # each change becomes a new, immutable version
@@ -62,6 +62,8 @@ web-autopilot approve RUN_ID                               # if the run stopped 
 - **Limits:** pages per run, run time, the gap between page loads. The run fails if the page leaves `allowed_domains`.
 - **Retries:** only steps that are safe to repeat are retried, and only after a browser error. A block page stops the run.
 - A version is marked tested when a `--test` run of exactly that version passes.
+- **Extraction:** an `extract` step reads a named dataset in one of four modes: `field` (one element), `list` (repeated `row` elements), `table` (columns named from the header) or `json` (a JSON response the page already loaded from an allowed host, by `url_contains` and an `items` path). Each field reads text, `value`, an attribute or `data-*`, optionally through a `pattern`, and converts to `text`, `number`, `integer`, `money` (amount and currency), `date`, `url` or `bool`. A missing or invalid required value, or a row count outside `min_rows`/`max_rows`, fails the step: bad data is never stored.
+- **Changes:** each successful run's data is stored, unchangeable, and compared with the previous run's, matching rows by the `key` fields (or their whole content): added, removed and changed rows show on the run page. The automation page downloads the latest data or the full history as CSV or JSON. CSV cells that a spreadsheet would run as a formula start with `'`.
 
 ### In Docker
 

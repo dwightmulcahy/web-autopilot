@@ -1,6 +1,7 @@
 """Automation pages: list, record, edit, import/export, test runs, approvals, run results, screenshots."""
 import asyncio
 import json
+import re
 import sqlite3
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -9,6 +10,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request, WebSocket, W
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from .. import automations, db, security
+from .. import export as exports
 from ..core.egress import canonical_host
 from ..engine import schema
 from ..live import Draft, LiveSession, LiveSessions, describe, frame_message
@@ -172,7 +174,37 @@ def register(app: FastAPI, ctx: Context) -> None:
                                "WHERE automation_id = ? ORDER BY version DESC LIMIT 20", (automation_id,)).fetchall()
         steps = [describe(step.model_dump(mode="json", exclude_none=True)) for step in v.automation.steps]
         return ctx.page(request, "automation.html", session=session, v=v, a=v.automation, steps=steps, runs=runs,
-                        versions=versions, saved=request.query_params.get("saved"))
+                        versions=versions, saved=request.query_params.get("saved"),
+                        datasets=automations.datasets(con, automation_id))
+
+    def dataset_name(name: str) -> str:
+        if not re.fullmatch(r"[a-z_][a-z0-9_]{0,39}", name):
+            raise HTTPException(404, "No such dataset")
+        return name
+
+    def download(body: str, media: str, filename: str) -> Response:
+        return Response(body, media_type=media, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+    @app.get("/automations/{automation_id}/data/{name}.{fmt}")
+    def latest_data(automation_id: int, name: str, fmt: str, session=Depends(ctx.current), con=Depends(ctx.get_db)):
+        name = dataset_name(name)
+        entries = automations.history(con, automation_id, name, limit=1)
+        if not entries or fmt not in ("csv", "json"):
+            raise HTTPException(404, "No data yet")
+        entry = entries[0]
+        if fmt == "csv":
+            return download(exports.to_csv(entry["rows"]), "text/csv; charset=utf-8", f"{name}.csv")
+        return download(exports.to_json(entry), "application/json", f"{name}.json")
+
+    @app.get("/automations/{automation_id}/data/{name}/history.{fmt}")
+    def data_history(automation_id: int, name: str, fmt: str, session=Depends(ctx.current), con=Depends(ctx.get_db)):
+        name = dataset_name(name)
+        entries = automations.history(con, automation_id, name)
+        if not entries or fmt not in ("csv", "json"):
+            raise HTTPException(404, "No data yet")
+        if fmt == "csv":
+            return download(exports.history_csv(entries), "text/csv; charset=utf-8", f"{name}-history.csv")
+        return download(exports.to_json(entries), "application/json", f"{name}-history.json")
 
     @app.get("/automations/{automation_id}/export")
     def export(automation_id: int, session=Depends(ctx.current), con=Depends(ctx.get_db)):
@@ -232,8 +264,11 @@ def register(app: FastAPI, ctx: Context) -> None:
         steps = con.execute("SELECT * FROM run_steps WHERE run_id = ? ORDER BY idx", (run_id,)).fetchall()
         definition = automations.version(con, run["version_id"]).automation
         labels = {s.id: (s.label or describe(s.model_dump(mode="json", exclude_none=True))) for s in definition.steps}
+        outputs = automations.outputs_of(con, run_id)
+        for out in outputs:
+            out["flat"] = [exports.flatten(r) for r in out["rows"][:50]]
         return ctx.page(request, "run.html", session=session, run=run, steps=steps, labels=labels,
-                        live_status=run["status"] in ("queued", "running"))
+                        live_status=run["status"] in ("queued", "running"), outputs=outputs)
 
     @app.post("/runs/{run_id}/approve", dependencies=[Depends(ctx.same_origin)])
     def approve(run_id: int, csrf: str = Form(""), session=Depends(ctx.current), con=Depends(ctx.get_db)):

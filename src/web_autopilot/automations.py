@@ -11,6 +11,7 @@ from . import db
 from .applog import redact
 from .core.browser import BrowserConfig, BrowserSession
 from .core.egress import EgressPolicy
+from .engine import changes as change_detection
 from .engine import schema
 from .engine.replay import Replay, RunResult, StepResult, resolve_values
 from .engine.variables import VariableError
@@ -179,12 +180,48 @@ def execute(settings: Settings, run_id: int, secrets: dict[str, str] | None = No
         except Exception as e:
             log.exception("Run %s crashed", run_id)
             result = RunResult("failed", error_kind="internal", message=f"{e.__class__.__name__}: {e}"[:500])
+        if result.status == "succeeded":
+            store_outputs(con, run["automation_id"], run_id, v.automation, result.outputs)
         if result.status == "succeeded" and run["kind"] == "test":
             with db.transaction(con):
                 con.execute("UPDATE automation_versions SET tested_at = ? WHERE id = ?", (db.utcnow(), v.id))
         return _finish(con, run_id, result)
     finally:
         con.close()
+
+
+def store_outputs(con: sqlite3.Connection, automation_id: int, run_id: int, automation: schema.Automation,
+                  outputs: dict[str, list[dict]]) -> None:
+    keys = {step.name: step.key for step in automation.steps if isinstance(step, schema.Extract)}
+    with db.transaction(con):
+        for name, rows in outputs.items():
+            previous = con.execute("SELECT rows FROM run_outputs WHERE automation_id = ? AND name = ? AND run_id < ? "
+                                   "ORDER BY run_id DESC LIMIT 1", (automation_id, name, run_id)).fetchone()
+            diff = change_detection.compare(json.loads(previous["rows"]) if previous else None, rows, keys.get(name, []))
+            con.execute("INSERT INTO run_outputs VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (run_id, automation_id, name, change_detection.canonical(rows), len(rows),
+                         change_detection.canonical(diff), db.utcnow()))
+
+
+def outputs_of(con: sqlite3.Connection, run_id: int) -> list[dict]:
+    return [{"name": r["name"], "rows": json.loads(r["rows"]), "count": r["row_count"],
+             "changes": json.loads(r["changes"]), "summary": change_detection.summary(json.loads(r["changes"]))}
+            for r in con.execute("SELECT * FROM run_outputs WHERE run_id = ? ORDER BY name", (run_id,))]
+
+
+def datasets(con: sqlite3.Connection, automation_id: int) -> list[dict]:
+    """The latest output of each dataset of an automation."""
+    rows = con.execute("SELECT o.* FROM run_outputs o JOIN (SELECT name, MAX(run_id) AS run_id FROM run_outputs "
+                       "WHERE automation_id = ? GROUP BY name) l ON l.name = o.name AND l.run_id = o.run_id "
+                       "ORDER BY o.name", (automation_id,)).fetchall()
+    return [{"name": r["name"], "run_id": r["run_id"], "count": r["row_count"], "at": r["created_at"],
+             "summary": change_detection.summary(json.loads(r["changes"]))} for r in rows]
+
+
+def history(con: sqlite3.Connection, automation_id: int, name: str, limit: int = 500) -> list[dict]:
+    rows = con.execute("SELECT o.run_id, o.rows, o.created_at FROM run_outputs o WHERE automation_id = ? AND name = ? "
+                       "ORDER BY run_id DESC LIMIT ?", (automation_id, name, limit)).fetchall()
+    return [{"run_id": r["run_id"], "at": r["created_at"], "rows": json.loads(r["rows"])} for r in rows]
 
 
 def _finish(con: sqlite3.Connection, run_id: int, result: RunResult) -> RunResult:
