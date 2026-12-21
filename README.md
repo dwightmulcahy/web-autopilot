@@ -12,6 +12,7 @@ Python framework for small apps that operate websites. Extracted from swa-fare-w
 | `find` | Finds elements by role, label or CSS, in order; checked typing | swa-fare-watcher |
 | `login` | Sign-in described by a `LoginSpec`, including one-time codes (one box or one per digit) | both |
 | `otp` | Reads codes from Gmail or any IMAP mailbox | noip-bot |
+| `protection` | Names the bot-protection product from cookie and header names, for logs | swa-fare-watcher |
 | `cookies` | Imports a login from another browser | swa-fare-watcher |
 | `contract`, `report` | Detects changed pages and emails a screenshot and the HTML | both |
 | `mail` | Sends HTML email with attachments over Gmail or any SMTP server | swa-fare-watcher |
@@ -68,6 +69,31 @@ def job(session):
     LoginFlow(session, LOGIN, creds, codes, manual_assist=console_assist, steps=steps).run().raise_for_status()
     changes.contract(session, PageContract("report", {"table": "#report"}))
     changes.structure(session, StructureWatch(store), "report")
+```
+
+### Browser options
+
+```python
+BrowserConfig(
+    profile="alice",
+    window=(1440, 900), screen=(1920, 1080), window_position=(80, 40),   # per profile
+    lang="en-US", gpu=True,                 # gpu: real GPU via /dev/dri/renderD128
+    max_pages_per_day=200,                  # open() raises PageBudgetExceeded after that; runner retries tomorrow
+    min_page_interval=8,                    # seconds between open() calls
+)
+```
+
+`Blocked.protection` and a log line at the end of each session name the bot-protection product a site uses.
+
+### Running on a server
+
+Install Xvfb and a desktop-sized font set; a near-empty font list renders pages oddly:
+
+```bash
+apt-get install -y --no-install-recommends xvfb fonts-liberation fonts-liberation2 fonts-noto-color-emoji \
+  fonts-dejavu-core fonts-dejavu-extra fonts-noto-core fonts-noto-cjk fonts-freefont-ttf fonts-croscore \
+  fonts-crosextra-carlito fonts-crosextra-caladea fonts-urw-base35
+# for gpu=True: mesa-vulkan-drivers libvulkan1, and pass /dev/dri to the container
 ```
 
 ## Behaviour to know

@@ -8,9 +8,10 @@ class AutopilotError(RuntimeError):
 class Blocked(AutopilotError):
     """The site answered with a challenge or block page. Stop the run: don't retry or work around it."""
 
-    def __init__(self, where, reason, screenshot=None):
+    def __init__(self, where, reason, screenshot=None, protection=None):
         super().__init__(f"blocked at {where}: {reason}")
         self.where, self.reason, self.screenshot = where, reason, screenshot
+        self.protection = protection or {}      # {vendor: [cookie/header names]}, informational
 
 
 class PageContractError(AutopilotError):
@@ -19,6 +20,10 @@ class PageContractError(AutopilotError):
     def __init__(self, page_name, missing):
         super().__init__(f"{page_name} is missing: {', '.join(missing)}")
         self.page_name, self.missing = page_name, list(missing)
+
+
+class PageBudgetExceeded(AutopilotError):
+    """The profile has used its page loads for today (BrowserConfig.max_pages_per_day)."""
 
 
 class LoginFailed(AutopilotError):

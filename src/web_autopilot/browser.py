@@ -11,15 +11,18 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
-from .errors import Blocked
+from . import protection
+from .errors import Blocked, PageBudgetExceeded
 from .human import Human, persona
 from .lock import RunLock
+from .state import StateStore
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +30,22 @@ CHALLENGE_TEXT = re.compile(
     r"the requested url was rejected|access denied|request (?:was )?(?:unsuccessful|blocked|rejected)|"
     r"pardon our interruption|verify (?:that )?you(?:'re| are) (?:a )?human|are you a robot|"
     r"unusual (?:traffic|activity)|too many requests|you have been blocked", re.I)
+# Browser defaults that change nothing a page can see: no first-run and default-browser prompts, no OS keyring.
+DEFAULT_ARGS = ["--no-first-run", "--no-default-browser-check", "--password-store=basic",
+                "--disk-cache-size=67108864"]
+# Draw through ANGLE on Vulkan, so WebGL uses the machine's real GPU (works under Xvfb with Mesa drivers).
+GPU_ARGS = ["--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--use-angle=vulkan",
+            "--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE"]
+TASKBAR = 40    # default room below the window on the virtual screen
+
+
+def gpu_problem(device):
+    """Why the GPU can't be used, or None."""
+    if not os.path.exists(device):
+        return f"{device} doesn't exist (Docker: devices: [/dev/dri:/dev/dri])"
+    if not os.access(device, os.R_OK | os.W_OK):
+        return f"{device} isn't readable and writable by uid {os.getuid()}"
+    return None
 
 
 @dataclass
@@ -38,6 +57,13 @@ class BrowserConfig:
     channel_fallback: bool = True       # use Playwright's Chromium if `channel` doesn't start
     executable_path: str | None = None
     window: tuple[int, int] = (1366, 768)
+    screen: tuple[int, int] | None = None   # virtual display (Xvfb); default: window plus a taskbar's height
+    window_position: tuple[int, int] = (0, 0)
+    lang: str = "en-US"
+    gpu: bool = False                       # use the real GPU through gpu_device
+    gpu_device: str = "/dev/dri/renderD128"
+    max_pages_per_day: int | None = None    # page loads through open(), per profile, kept across runs
+    min_page_interval: float = 0.0          # seconds between open() calls
     timezone: str | None = None
     timeout: float = 30.0               # seconds, for every page action
     cookies: list = field(default_factory=list, repr=False)     # from parse_cookies()
@@ -47,6 +73,10 @@ class BrowserConfig:
         self.data_dir = Path(self.data_dir)
         if self.profile is not None and not re.fullmatch(r"[\w-][\w.-]*", self.profile):
             raise ValueError("profile may only contain letters, digits, '.', '_' and '-'")
+        (x, y), (w, h) = self.window_position, self.window
+        self.screen = tuple(self.screen or (x + w, y + h + TASKBAR))
+        if self.screen[0] < x + w or self.screen[1] < y + h:
+            raise ValueError(f"a {w}x{h} window at {x},{y} doesn't fit on a {self.screen[0]}x{self.screen[1]} screen")
 
 
 class BrowserSession:
@@ -58,6 +88,7 @@ class BrowserSession:
         self._sleep = sleep
         self.page = self.human = self.context = None
         self._pw = self._xvfb = self._lock = self._tmp = None
+        self._headers, self._last_open = {}, None
 
     def __enter__(self):
         try:
@@ -84,19 +115,56 @@ class BrowserSession:
                 (profile_dir / name).unlink(missing_ok=True)
         env = dict(os.environ)
         if not c.headless and sys.platform.startswith("linux") and not env.get("DISPLAY"):
-            self._xvfb, env["DISPLAY"] = start_xvfb((c.window[0] + 100, c.window[1] + 100))
-        options = {"headless": c.headless, "no_viewport": True, "env": env, **c.launch_options}
-        options["args"] = [f"--window-size={c.window[0]},{c.window[1]}", *c.launch_options.get("args", [])]
-        for key, value in (("channel", c.channel), ("executable_path", c.executable_path),
-                           ("timezone_id", c.timezone)):
-            if value:
-                options[key] = value
+            self._xvfb, env["DISPLAY"] = start_xvfb(c.screen)
         self._pw = sync_playwright().start()
-        self.context = self._launch(str(profile_dir), options)
+        self.context = self._launch(str(profile_dir), self._options(env))
+        self.context.on("request", self._note_request)
         self.context.set_default_timeout(c.timeout * 1000)
         self._import_cookies()
         self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
         self.human = Human(self.page, sleep=self._sleep, persona=persona(c.profile))
+
+    def _options(self, env):
+        c = self.config
+        args = [*DEFAULT_ARGS, f"--lang={c.lang}", f"--window-size={c.window[0]},{c.window[1]}",
+                f"--window-position={c.window_position[0]},{c.window_position[1]}"]
+        if c.gpu:
+            problem = gpu_problem(c.gpu_device)
+            if problem:
+                log.warning("GPU not used: %s", problem)
+            else:
+                args += GPU_ARGS
+        options = {"headless": c.headless, "no_viewport": True, "env": env, **c.launch_options}
+        options["args"] = [*args, *c.launch_options.get("args", [])]
+        for key, value in (("channel", c.channel), ("executable_path", c.executable_path),
+                           ("timezone_id", c.timezone)):
+            if value:
+                options[key] = value
+        return options
+
+    def _note_request(self, request):
+        try:
+            labels = {protection.header_label(name) for name in request.headers} - {None}
+            if labels:
+                self._headers.setdefault(urlsplit(request.url).hostname or "", set()).update(labels)
+        except Exception as e:      # informational: never break the page
+            log.debug("request headers: %s", e)
+
+    def protection_signals(self, domain=None):
+        """{vendor: [names]} for bot-protection products recognisable from this browser's cookies and request
+        headers for `domain` (default: the current page's, without www.). Names only."""
+        def ours(host):
+            host = host.lstrip(".").lower()
+            return host == domain or host.endswith("." + domain)
+        domain = domain or (urlsplit(self.page.url).hostname or "").removeprefix("www.")
+        if not domain:
+            return {}
+        try:
+            names = {c["name"] for c in self.context.cookies() if ours(c.get("domain", ""))}
+        except PlaywrightError:
+            names = set()
+        headers = {label for host, labels in self._headers.items() if ours(host) for label in labels}
+        return protection.identify(names, headers)
 
     def _launch(self, profile_dir, options, attempts=3):
         for attempt in range(1, attempts + 1):      # Chrome occasionally exits while starting
@@ -111,7 +179,7 @@ class BrowserSession:
                 time.sleep(1.5 * attempt)
                 if self._xvfb and self._xvfb.poll() is not None:
                     c = self.config
-                    self._xvfb, options["env"]["DISPLAY"] = start_xvfb((c.window[0] + 100, c.window[1] + 100))
+                    self._xvfb, options["env"]["DISPLAY"] = start_xvfb(c.screen)
         if not (options.get("channel") and self.config.channel_fallback
                 and Path(self._pw.chromium.executable_path).exists()):
             raise error
@@ -133,6 +201,14 @@ class BrowserSession:
             mark.write_text(digest)
 
     def close(self):
+        try:
+            if self.context and self.page and self.page.url.startswith("http"):
+                found = self.protection_signals()
+                if found:
+                    log.info("Bot protection seen on %s: %s", urlsplit(self.page.url).hostname,
+                             protection.describe(found))
+        except Exception as e:
+            log.debug("protection signals: %s", e)
         for step in (lambda: self.context and self.context.close(), lambda: self._pw and self._pw.stop()):
             try:
                 step()
@@ -154,11 +230,27 @@ class BrowserSession:
     # ---------- pages ----------
     def open(self, url, where=None, look_around=False):
         """Go to `url`; raises Blocked on a challenge page. look_around=True scrolls and reads a little."""
+        self._pace()
         response = self.page.goto(url, wait_until="domcontentloaded")
         self.check_blocked(where or url.split("?")[0], response)
         if look_around:
             self.human.read()
         return response
+
+    def _pace(self):
+        c = self.config
+        if c.max_pages_per_day:
+            store, key, today = StateStore(c.data_dir / "page-budget.json"), c.profile or "-", date.today().isoformat()
+            used = store.get(key, {})
+            used = used.get("pages", 0) if used.get("day") == today else 0
+            if used >= c.max_pages_per_day:
+                raise PageBudgetExceeded(f"{key} has used its {c.max_pages_per_day} page loads for today")
+            store.set(key, {"day": today, "pages": used + 1})
+        if c.min_page_interval and self._last_open is not None:    # after the budget check: no wait for nothing
+            wait = c.min_page_interval - (time.monotonic() - self._last_open)
+            if wait > 0:
+                self._sleep(wait)
+        self._last_open = time.monotonic()
 
     def blocked_reason(self, response=None):
         if response is not None and response.status in (403, 429):
@@ -175,7 +267,7 @@ class BrowserSession:
         """Raise Blocked if the current page is a challenge or block page."""
         reason = self.blocked_reason(response)
         if reason:
-            raise Blocked(where, reason, self.screenshot(f"blocked-{where}"))
+            raise Blocked(where, reason, self.screenshot(f"blocked-{where}"), self.protection_signals())
 
     def screenshot(self, tag):
         """Save what the window shows to data_dir/shots/<date>/. Returns the path, or None if it failed."""
