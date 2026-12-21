@@ -3,6 +3,7 @@
 Don't log secrets: no passwords, codes or cookies.
 """
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -22,11 +23,12 @@ class EventLog(logging.Handler):
         self.retention_days, self.max_rows = retention_days, max_rows
         self._count, self._db_lock = 0, threading.Lock()
         self.setFormatter(logging.Formatter("%(message)s"))
-        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         with self._db() as con:
             con.execute("CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, ts REAL NOT NULL, "
                         "level INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, attachment TEXT)")
             con.execute("CREATE INDEX IF NOT EXISTS events_ts ON events(ts)")
+        os.chmod(self.data_dir / "events.db", 0o600)       # log records can be sensitive
 
     def _db(self):
         return _Transaction(self.data_dir / "events.db", self._db_lock)
