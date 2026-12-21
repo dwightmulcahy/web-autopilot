@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from web_autopilot import AlreadyRunning, Blocked, BrowserConfig, JobRunner, RunLock, Schedule, StateStore
+from web_autopilot.core import AlreadyRunning, Blocked, BrowserConfig, JobRunner, RunLock, Schedule, StateStore
 
 
 class Clock:

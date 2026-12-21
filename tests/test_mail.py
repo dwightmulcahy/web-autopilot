@@ -2,7 +2,7 @@ import smtplib
 
 import pytest
 
-from web_autopilot import Mailer, render_notice
+from web_autopilot.core import Mailer, render_notice
 
 
 class Server:

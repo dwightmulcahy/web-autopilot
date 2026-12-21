@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from playwright.sync_api import Error as PlaywrightError
 
-from web_autopilot import (BrowserSession, ChangeReporter, LoginFlow, PageContract, StateStore, StepLog,
+from web_autopilot.core import (BrowserSession, ChangeReporter, LoginFlow, PageContract, StateStore, StepLog,
                            StructureWatch, parse_cookies)
 
 from .test_browser_login import GOOD, spec
@@ -41,7 +41,7 @@ class Chromium:
     (["Chromium distribution 'chrome' is not found"], ["chrome", None]),
     (["crashed"] * 3, ["chrome", "chrome", "chrome", None])])
 def test_start_is_retried_then_falls_back(config, monkeypatch, failures, calls, tmp_path):
-    monkeypatch.setattr("web_autopilot.browser.time.sleep", lambda s: None)
+    monkeypatch.setattr("web_autopilot.core.browser.time.sleep", lambda s: None)
     s = BrowserSession(dataclasses.replace(config, channel="chrome"))
     chromium = Chromium(failures, tmp_path)
     s._pw = type("Pw", (), {"chromium": chromium})

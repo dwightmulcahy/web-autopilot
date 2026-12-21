@@ -3,10 +3,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from web_autopilot import (Blocked, BrowserConfig, BrowserSession, JobRunner, PageBudgetExceeded, Schedule,
+from web_autopilot.core import (Blocked, BrowserConfig, BrowserSession, JobRunner, PageBudgetExceeded, Schedule,
                            identify_protection)
-from web_autopilot import browser
-from web_autopilot.protection import describe, header_label
+from web_autopilot.core import browser
+from web_autopilot.core.protection import describe, header_label
 
 
 def test_screen_defaults_and_validation():

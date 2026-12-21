@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from web_autopilot import (AlreadyRunning, Blocked, BrowserSession, Credentials, LoginFailed, LoginFlow,
+from web_autopilot.core import (AlreadyRunning, Blocked, BrowserSession, Credentials, LoginFailed, LoginFlow,
                            LoginSpec, PageContract, PageContractError, StateStore, StructureWatch, role)
 
 GOOD = Credentials("dwight", "s3cret Pass!")
