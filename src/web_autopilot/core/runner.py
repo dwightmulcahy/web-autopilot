@@ -101,7 +101,9 @@ class JobRunner:
         return outcome
 
     def _run(self):
-        value = error = shot = None
+        value: Any = None
+        error: Exception | None = None
+        shot = None
         try:
             with self.session_factory(self.browser) as session:
                 try:
