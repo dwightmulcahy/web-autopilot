@@ -3,7 +3,7 @@ library, third-party packages and its own modules."""
 from .browser import BrowserConfig, BrowserSession
 from .contract import PageContract, StructureChange, StructureWatch
 from .cookies import parse_cookies
-from .errors import (AlreadyRunning, AutopilotError, Blocked, LoginFailed, MailboxError,
+from .errors import (AlreadyRunning, AutopilotError, Blocked, ElementCovered, LoginFailed, MailboxError,
                      PageBudgetExceeded, PageContractError)
 from .eventlog import EventLog
 from .find import container_of, css, find, label, page_text, placeholder, role, text, type_checked
@@ -22,7 +22,7 @@ from .steps import StepLog
 __all__ = [
     "AlreadyRunning", "AutopilotError", "Blocked", "BrowserConfig", "BrowserSession", "ChangeReporter",
     "Credentials",
-    "EmailCodeReader", "EventLog", "Human", "JobRunner", "LoginFailed", "LoginFlow", "LoginResult", "LoginSpec",
+    "ElementCovered", "EmailCodeReader", "EventLog", "Human", "JobRunner", "LoginFailed", "LoginFlow", "LoginResult", "LoginSpec",
     "MailboxError", "Mailer", "Outcome", "PageContract", "PageBudgetExceeded", "PageContractError", "RunLock", "Schedule", "StateStore", "StepLog",
     "StructureChange", "StructureWatch", "console_assist", "daily_budget", "container_of", "css", "email_codes", "extract_code", "find", "habit_windows", "identify_protection",
     "label", "page_text", "parse_cookies", "persona", "placeholder", "render_notice", "role", "step_pause", "text", "type_checked", "visit_order",

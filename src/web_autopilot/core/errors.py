@@ -14,6 +14,10 @@ class Blocked(AutopilotError):
         self.protection = protection or {}      # {vendor: [cookie/header names]}, informational
 
 
+class ElementCovered(AutopilotError):
+    """A click wouldn't reach the element (a banner or dialog is on top of it, or it was removed)."""
+
+
 class PageContractError(AutopilotError):
     """A page no longer has the elements the app relies on."""
 

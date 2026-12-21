@@ -66,6 +66,9 @@ class FakeLocator:
     def scroll_into_view_if_needed(self):
         pass
 
+    def click(self, **trial):       # Playwright's trial click: the element is reachable
+        assert trial["trial"]
+
 
 class FakePage:
     viewport_size = {"width": 1366, "height": 768}

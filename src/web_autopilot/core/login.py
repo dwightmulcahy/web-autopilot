@@ -145,11 +145,12 @@ class LoginFlow:
         if username is None:
             return LoginResult("not_found", "username box")
 
-        if not spec.allows(page.url):
-            return LoginResult("error", f"login form is on an unexpected host: {urlsplit(page.url).hostname}")
+        where = _frame_url(password)
+        if not (spec.allows(page.url) and spec.allows(where) and spec.allows(_frame_url(username))):
+            return LoginResult("error", f"login form is on an unexpected host: {urlsplit(where).hostname}")
         if not type_checked(human, username, self.credentials.username):
             return LoginResult("error", "username didn't end up in its box")
-        if not spec.allows(page.url):
+        if not (spec.allows(page.url) and spec.allows(_frame_url(password))):
             return LoginResult("error", "page changed while typing")
         if not type_checked(human, password, self.credentials.password, secret=True):
             return LoginResult("error", "password didn't end up in its box")
@@ -244,6 +245,8 @@ class LoginFlow:
         code_field = self._code_field()
         if code_field is None:
             return LoginResult("not_found", "code box")
+        if not spec.allows(_frame_url(code_field)):
+            return LoginResult("error", f"code box is on an unexpected host: {urlsplit(_frame_url(code_field)).hostname}")
         submit = find(page, spec.code_submit, within=container_of(code_field))
         if spec.code_boxes:
             boxes = page.locator(spec.code_boxes)
@@ -263,6 +266,14 @@ class LoginFlow:
         if result.status == "timeout" and self._code_field() is not None:
             return LoginResult("code_required", "the code wasn't accepted")
         return result
+
+
+def _frame_url(el):
+    """Address of the document (frame) the element is in; '' if it can't be read."""
+    try:
+        return el.evaluate("e => e.ownerDocument.location.href", timeout=2000)
+    except PlaywrightError:
+        return ""
 
 
 def email_codes(reader, sender, **options):

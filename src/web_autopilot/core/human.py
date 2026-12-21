@@ -9,6 +9,10 @@ import math
 import random
 import time
 
+from playwright.sync_api import Error as PlaywrightError
+
+from .errors import ElementCovered
+
 # Characters typed with Shift held on a US keyboard.
 SHIFTED = set('~!@#$%^&*()_+{}|:"<>?ABCDEFGHIJKLMNOPQRSTUVWXYZ')
 
@@ -175,14 +179,14 @@ class Human:
             box = locator.bounding_box() or box
         return box
 
-    _HITS = "(el, [x, y]) => { const t = document.elementFromPoint(x, y); return !!t && (el === t || el.contains(t)); }"
-
-    def _hits(self, locator, x, y):
-        """Whether a click at (x, y) reaches the element, not a sticky bar or banner on top of it."""
+    def _hits(self, locator, x, y, box):
+        """Whether a click at (x, y) reaches the element, not a sticky bar or banner on top of it. Playwright's
+        trial click does the hit test, so iframes (any origin) and shadow DOM are handled."""
         try:
-            return bool(locator.evaluate(self._HITS, [x, y]))
-        except Exception:
-            return True   # can't tell (detached, odd frame): click as before
+            locator.click(trial=True, position={"x": x - box["x"], "y": y - box["y"]}, timeout=1500)
+            return True
+        except PlaywrightError:     # covered, detached, or gone: don't click
+            return False
 
     def _refresh_size(self):
         """A real window can change size (or still be opening when this was made): re-read it."""
@@ -200,7 +204,8 @@ class Human:
         box = self._box(locator)
         x, y = self._target_point(box)
         for _ in range(3):   # covered by a fixed footer/header: wheel it towards the middle of the window
-            if self._hits(locator, x, y):
+            hit = self._hits(locator, x, y, box)
+            if hit:
                 break
             before = self._scroll_y()
             self.scroll(box["y"] + box["height"] / 2 - self.h / 2)
@@ -210,6 +215,10 @@ class Human:
             x, y = self._target_point(box)
             if before is not None and self._scroll_y() == before:
                 break
+        else:
+            hit = self._hits(locator, x, y, box)
+        if not hit:
+            raise ElementCovered("something covers the element, or it went away")
         self.move_to(x, y)
         self.pause(0.08, 0.3)
 
