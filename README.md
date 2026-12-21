@@ -1,170 +1,68 @@
-# PROJECT_NAME
+# web-autopilot
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
-[![Release](https://github.com/OWNER/REPO/actions/workflows/release.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/release.yml)
-[![codecov](https://codecov.io/gh/OWNER/REPO/graph/badge.svg)](https://codecov.io/gh/OWNER/REPO)
-[![GitHub release](https://img.shields.io/github/v/release/OWNER/REPO?sort=semver)](https://github.com/OWNER/REPO/releases/latest)
-[![Docker Image Version](https://img.shields.io/docker/v/DOCKERHUB_USER/DOCKERHUB_REPO?sort=semver&label=docker)](https://hub.docker.com/r/DOCKERHUB_USER/DOCKERHUB_REPO)
-[![Docker Pulls](https://img.shields.io/docker/pulls/DOCKERHUB_USER/DOCKERHUB_REPO)](https://hub.docker.com/r/DOCKERHUB_USER/DOCKERHUB_REPO)
-[![Image Size](https://img.shields.io/docker/image-size/DOCKERHUB_USER/DOCKERHUB_REPO/latest)](https://hub.docker.com/r/DOCKERHUB_USER/DOCKERHUB_REPO)
-[![Dependabot](https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot)](.github/dependabot.yml)
+[![CI](https://github.com/dwightmulcahy/web-autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/dwightmulcahy/web-autopilot/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Short description.
+Python framework for small apps that operate websites. Extracted from swa-fare-watcher and noip-bot.
 
-> [!IMPORTANT]
-> ## Using this template — checklist (delete this section when done)
->
-> **1. Create the repo**
-> ```bash
-> gh repo create myapp --public --template dwightmulcahy/repo-template --clone
-> cd myapp
-> ```
->
-> **2. Replace placeholders** (search the repo for each token)
->
-> | Placeholder | Replace with | Files |
-> |---|---|---|
-> | `PROJECT_NAME` / `Project Name` | Display name | `README.md`, `src/index.html` |
-> | `project-name` | npm package name | `package.json` |
-> | `OWNER/REPO` | `githubuser/myapp` | `README.md` (badges, links) |
-> | `DOCKERHUB_USER/DOCKERHUB_REPO` | `dockeruser/myapp` | `README.md` (badges) |
-> | `youruser/yourapp`, `yourapp` | Container image / app name | `.env.example` |
-> | `/share/Container/app/data` | QNAP data path | `compose.qnap.yaml`, `.env.example` |
-> | `OWNER/REPO` in the security URL | GitHub repository | `SECURITY.md` |
-> | `Copyright (c) 2026 Dwight Mulcahy` | Year / owner if different | `LICENSE` |
-> | `Short description.` | One-line description | `README.md`, `CLAUDE.md` |
->
-> ```bash
-> grep -rnE 'PROJECT_NAME|Project Name|project-name|OWNER/REPO|DOCKERHUB_(USER|REPO)|youruser|yourapp' \
->   --exclude-dir={node_modules,.git} .
-> ```
->
-> **3. Image registry** (optional; not copied by templates — set per repo)
->
-> With nothing set, releases publish to GitHub Container Registry as `ghcr.io/<owner>/<repo>` using the built-in `GITHUB_TOKEN`. To publish to Docker Hub instead, set both of these:
->
-> | Name | Type | Value |
-> |---|---|---|
-> | `DOCKERHUB_USERNAME` | Variable | Docker Hub username |
-> | `DOCKERHUB_REPO` | Variable | `dockeruser/myapp` (optional; defaults to `<username>/<repo-name>`) |
-> | `DOCKERHUB_TOKEN` | Secret | Docker Hub access token (Read & Write) — hub.docker.com → Account settings → Personal access tokens |
->
-> ```bash
-> gh variable set DOCKERHUB_USERNAME --body dockeruser
-> gh variable set DOCKERHUB_REPO     --body dockeruser/myapp
-> gh secret   set DOCKERHUB_TOKEN    # prompts for value
-> ```
->
-> On GHCR, the first published image is a package you can find under your profile → Packages. Check its visibility there and make it public if hosts should pull it without logging in.
->
-> **3b. Code coverage with Codecov** (optional; the badge reads `unknown` until the first upload)
->
-> 1. Sign in at [codecov.io](https://codecov.io) with GitHub, install the Codecov GitHub App on the repo, and copy the repository upload token.
-> 2. Store it as a secret:
->    ```bash
->    gh secret set CODECOV_TOKEN    # prompts for value
->    ```
-> 3. Add `pytest-cov` to `requirements-dev.txt`.
-> 4. In `.github/workflows/ci.yml`, job `pytest`, replace `python -m pytest -q` with:
->    ```yaml
->          - run: python -m pytest -q --cov --cov-report=xml
->          - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
->            with:
->              token: ${{ secrets.CODECOV_TOKEN }}
->              files: coverage.xml
->              fail_ci_if_error: true
->    ```
->    Measure your app code too: point `--cov` at its package (for example `--cov=src`), or use your language's coverage tool and pass its report to `files:`.
-> 5. Add `coverage.xml` to `.gitignore` (`.coverage` is already there).
-> 6. Private repo: copy the badge Markdown from Codecov → repo → Settings → Badges & Graphs (it includes a `?token=` parameter) and replace the `codecov` badge above.
->
-> Not using Codecov? Delete the `codecov` badge.
->
-> **4. Repo settings** (not copied by templates)
-> - [ ] Settings → Actions → General → Workflow permissions: *Read repository contents* (workflows request `contents: write` only where needed)
-> - [ ] Settings → Rules → New branch ruleset on `main`: require PR, require status checks (`JS syntax check`, `Validate Compose files`, `Build web + offline`, `pytest`, `Docker image + Chromium smoke`), block force pushes
-> - [ ] Settings → Rules → New tag ruleset on `v*`: restrict creation/deletion to admins
-> - [ ] Settings → Code security → enable private vulnerability reporting, Dependabot alerts + security updates, secret scanning, push protection
-> - [ ] About (gear icon) → description, topics
->
-> **5. Replace the stub app**
-> - [ ] `src/`, `server.mjs`, `scripts/build.mjs` — your app; keep `npm run build:web`, `npm run build:offline`, and a `GET /health` → 200
-> - [ ] Keep the version label (`src/about.mjs`, `src/whats-new.js`, the `build-info` script tag in `index.html`, `GET /api/about`, `scripts/build_changelog.py`) or delete them all
-> - [ ] `Dockerfile`, `.dockerignore` — adjust `COPY` lines to your sources
-> - [ ] `tests/` (pytest) and `tests/smoke/` (Playwright) — real tests
-> - [ ] `package.json` `engines`, `NODE_VERSION` / `PYTHON_VERSION` in `.github/workflows/*.yml`
-> - [ ] Remove `.github/dependabot.yml` entries for ecosystems you don't use
->
-> **5b. Agent rules**
-> - [ ] `CLAUDE.md` — add the project's commands and gotchas; keep the **Git workflow** section (PR per change, merge after green CI, Conventional Commits, no direct commits to `main`)
->
-> **6. Verify**
-> - [ ] Open a PR → CI green → merge to `main`
-> - [ ] `git tag v0.1.0 && git push origin v0.1.0` → image on GHCR (or Docker Hub if configured), GitHub Release with ZIP + `.sha256`
+| Module | What it does | From |
+|---|---|---|
+| `human` | Mouse paths, typing rhythm, typos, scrolling, per-profile habits | swa-fare-watcher |
+| `browser` | Persistent profile, Xvfb on servers, screenshots, stops on block pages | swa-fare-watcher |
+| `find` | Finds elements by role, label or CSS, in order; checked typing | swa-fare-watcher |
+| `login` | Sign-in described by a `LoginSpec`, including one-time codes (one box or one per digit) | both |
+| `otp` | Reads codes from Gmail or any IMAP mailbox | noip-bot |
+| `contract` | Detects changed pages | both |
+| `runner`, `lock`, `state` | Schedule with jitter, backoff, one run at a time, pause after a block | both |
 
-## Quick start
+## Install
 
 ```bash
-cp .env.example .env
-docker compose up -d --build
-curl http://localhost:8080/health
+pip install "web-autopilot @ git+https://github.com/dwightmulcahy/web-autopilot"
+playwright install --with-deps chromium     # and Xvfb on a server without a display
 ```
 
-QNAP: `docker compose -f compose.qnap.yaml pull && docker compose -f compose.qnap.yaml up -d`
+Linux and macOS, Python 3.11+.
 
-Both Compose files run with a read-only root filesystem, dropped capabilities,
-`no-new-privileges`, bounded memory/PIDs/shared memory, an init process, a
-graceful shutdown window, and rotated JSON logs. Ensure `QNAP_DATA_DIR` is
-writable by the container user before deployment.
+## An app
 
-Offline edition: download `*-offline.zip` from [Releases](https://github.com/OWNER/REPO/releases) and verify with `sha256sum -c *.sha256`.
+```python
+from datetime import timedelta
+from web_autopilot import *
 
-## Version label, What's new and About dialog
+LOGIN = LoginSpec(url="https://example.com/login", signed_in=[role("link", "log out")])
 
-The page header shows the build version (`v1.4.2` for releases, `dev <commit>` for local builds). Clicking it opens the **What's new** dialog (`src/whats-new.js`): release notes from `changelog.json`, which the release workflow builds from Conventional Commit subjects between tags (`scripts/build_changelog.py` → `src/changelog.json`; other builds get an empty placeholder). After an upgrade it also opens once by itself when there are user-facing changes.
+def job(session):
+    reader = EmailCodeReader("me@gmail.com", app_password)
+    codes = email_codes(reader, "example.com")
+    LoginFlow(session, LOGIN, Credentials.from_env("EXAMPLE"), codes).run().raise_for_status()
+    session.open("https://example.com/report", look_around=True)
+    session.human.click(find(session.page, [role("button", "download"), css("#download")]))
+    return session.page.title()
 
-The **About** link next to it opens a dialog with version, commit, edition, build time, server start time, links to the release notes and issue tracker, and **Copy details** for bug reports.
+JobRunner("report", job, BrowserConfig(profile="report"), Schedule(every=timedelta(days=1)),
+          on_outcome=lambda o: print(o.status, o.value or o.error)).run_forever()
+```
 
-`scripts/build.mjs` writes this to `build.json` and embeds it in `index.html` (so it also works without a server):
+[`examples/noip_hosts.py`](examples/noip_hosts.py) is a complete one.
 
-| Field | Release build | Local `docker compose up --build` | `npm run build:*` |
-|---|---|---|---|
-| version | tag without `v` (`APP_VERSION`) | `dev` | `APP_VERSION` or `dev` |
-| commit | `GIT_SHA` | read from `.git` (compose passes it as the `git` build context) | `GIT_SHA`, or `GIT_DIR=.git` |
-| repository | `REPOSITORY` (`owner/repo`) | `.git` remote `origin` (GitHub only) | `GITHUB_REPOSITORY`, or `GIT_DIR=.git` |
+## Behaviour to know
 
-The server adds its start time at `GET /api/about`. Nothing in either reveals dependency versions.
+- **Blocked means stop.** On HTTP 403/429 or a challenge page, `Blocked` is raised and the runner pauses for 36 hours, even with `force=True`. There is no CAPTCHA solving or browser-fingerprint masking, so sites can tell that the browser is automated.
+- **One sign-in attempt per run.** A wrong password isn't retried, so accounts don't get locked. Credentials are only typed on the login URL's domain (or `LoginSpec.hosts`).
+- **Codes.** Only mail that arrived after the sign-in was submitted counts, from the sender's real address. Gmail needs an [app password](https://support.google.com/accounts/answer/185833), which gives access to the whole mailbox: a separate mailbox for codes is safer.
+- **`data/` is private.** Profiles hold login cookies and screenshots can show account details.
+- Check that a site's terms allow automated use.
 
 ## Development
 
 ```bash
-npm ci
-npm run build:web        # -> dist/web
-npm run build:offline    # -> dist/offline
-pip install -r requirements-dev.txt && pytest
-npx playwright install chromium && BASE_URL=http://localhost:8080 npm run test:smoke
+pip install -e . -r requirements-dev.txt && playwright install chromium
+pytest
+ruff check . --select F
 ```
 
-CI pins every external GitHub Action to an immutable commit SHA, pins the
-Docker base image by version and multi-architecture digest, and rejects fixable
-high or critical image vulnerabilities with Trivy. Dependabot keeps those pins
-reviewable and current.
-
-## Releasing
-
-1. Merge to `main`.
-2. `git tag v1.2.3 && git push origin v1.2.3`
-3. The Release workflow verifies the tag is on `main`, reruns CI, and publishes
-   the multi-architecture image, offline ZIP, SHA-256 checksum, and grouped
-   Conventional Commit release notes.
-
-For the newest stable `v1.2.3` release, Docker receives `1.2.3`, `1.2`, `1`,
-and `latest`. Older releases publish only their exact version, so rerunning or
-backfilling an old tag cannot move a rolling tag backward. Tags containing `-`
-(for example `v1.3.0-rc.1`) are prereleases and publish only the exact tag.
-
-Registry: Docker Hub when the `DOCKERHUB_USERNAME` variable and `DOCKERHUB_TOKEN` secret are both set (optional `DOCKERHUB_REPO`, e.g. `user/app`); otherwise `ghcr.io/<owner>/<repo>`, with no setup. The release run shows a notice when it falls back to GHCR.
+Release: set the version in `pyproject.toml`, merge, then `git tag v0.1.0 && git push origin v0.1.0`.
 
 ## License
 
