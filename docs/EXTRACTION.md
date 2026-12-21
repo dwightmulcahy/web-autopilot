@@ -107,8 +107,8 @@ Web Autopilot must provide more than recording/playback: a QA lab for exercising
 
 | PR | Scope / acceptance |
 |---|---|
-| 1 | Scaffold the app around web_autopilot.core: config/DB/logging/auth bootstrap, Dockerfile and compose (with Xvfb and the desktop font set), image release; branch coverage >=90%, mypy, no placeholder coverage hacks, CI and migration/redaction tests. |
-| 2 | Done as #2–#8 (web_autopilot.core, import-boundary test). Remaining: raise core branch coverage from 84% to >=95%, mypy, iframe/shadow-DOM locate fixtures, SSRF defense, sandbox validation under hardening. |
+| 1 | **Done (#21–#24).** Scaffold the app around web_autopilot.core: config/DB/logging/auth bootstrap, Dockerfile and compose (with Xvfb and the desktop font set), image release; branch coverage >=90%, mypy, no placeholder coverage hacks, CI and migration/redaction tests. |
+| 2 | **Done (#2–#8, #16–#20).** web_autopilot.core with import-boundary test; iframe and shadow-DOM fixtures (#16); egress guard with rebinding-resistant proxy (#17); Chromium sandbox on and verified, also in the hardened container (#18, #24); mypy (#19); core branch coverage 99%, gated at 95% (#20). |
 | 3 | Strict schema/versioning, replay and approvals, variables, waits, retry safety; engine >=95%. |
 | 4 | Authenticated CDP live view and recorder/editor/test run; isolated QA settings and reports; JS >=90% and actual local Chromium UI recording E2E. |
 | 5 | Extractors, type checks, change detection, CSV/JSON export and history. |
