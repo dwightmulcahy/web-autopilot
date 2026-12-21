@@ -3,7 +3,9 @@
 [![CI](https://github.com/dwightmulcahy/web-autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/dwightmulcahy/web-autopilot/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Python framework for small apps that operate websites. Extracted from swa-fare-watcher and noip-bot.
+A self-hosted app for automating websites, built on `web_autopilot.core`, a Python framework extracted from swa-fare-watcher and noip-bot. The app so far has the admin account, sign-in and the container; recording, replay, extraction, notifications and scheduling follow the plan in [docs/EXTRACTION.md](docs/EXTRACTION.md).
+
+Framework modules (`web_autopilot.core`):
 
 | Module | What it does | From |
 |---|---|---|
@@ -20,6 +22,7 @@ Python framework for small apps that operate websites. Extracted from swa-fare-w
 | `steps` | Numbered steps, screenshots and requests of one run | swa-fare-watcher |
 | `eventlog` | Keeps log records in SQLite; deletes old diagnostics | swa-fare-watcher |
 | `runner`, `lock`, `state` | Schedule with jitter, backoff, one run at a time, pause after a block | both |
+| `egress` | Keeps the browser off private networks (rebinding-resistant proxy) | new |
 
 ## Run the app
 
@@ -51,8 +54,6 @@ The container runs as uid 1000 with a read-only root, no capabilities and `no-ne
 
 ## Use the framework in your own code
 
-
-
 ```bash
 pip install "web-autopilot @ git+https://github.com/dwightmulcahy/web-autopilot"
 playwright install --with-deps chromium     # and Xvfb on a server without a display
@@ -60,7 +61,7 @@ playwright install --with-deps chromium     # and Xvfb on a server without a dis
 
 Linux and macOS, Python 3.11+.
 
-## An app
+### Example
 
 ```python
 from datetime import timedelta
