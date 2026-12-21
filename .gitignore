@@ -38,3 +38,8 @@ logs/
 /data/
 *.egg-info/
 build/
+
+# coverage
+.coverage
+coverage.xml
+htmlcov/

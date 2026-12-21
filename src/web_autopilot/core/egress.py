@@ -165,9 +165,9 @@ class EgressProxy:
             head = b""
             while b"\r\n\r\n" not in head:
                 chunk = client.recv(65536)
-                if not chunk or len(head) > 65536:
-                    return
                 head += chunk
+                if not chunk or len(head) > 65536:     # closed, or headers too large
+                    return
             header, rest = head.split(b"\r\n\r\n", 1)
             lines = header.split(b"\r\n")
             method, target, version = lines[0].split(b" ", 2)
