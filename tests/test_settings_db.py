@@ -65,9 +65,10 @@ def tables(con):
 
 def test_migrates_a_new_database(tmp_path):
     con = db.connect(tmp_path / "app.db")
-    assert db.migrate(con, tmp_path / "backups") == [1]
+    latest = len(db.migrations())
+    assert db.migrate(con, tmp_path / "backups") == list(range(1, latest + 1))
     assert {"users", "sessions", "login_failures", "audit_log", "schema_migrations"} <= tables(con)
-    assert db.schema_version(con) == 1 and db.migrate(con) == []
+    assert db.schema_version(con) == latest and db.migrate(con) == []
     assert mode(tmp_path / "app.db") == 0o600 and not (tmp_path / "backups").exists()
     assert con.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert con.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
@@ -114,7 +115,7 @@ def test_refuses_newer_and_edited_schemas(tmp_path, monkeypatch):
 
 
 def test_migration_files_are_numbered_without_gaps(monkeypatch):
-    assert [v for v, _, _ in db.migrations()] == [1]
+    assert [v for v, _, _ in db.migrations()] == list(range(1, len(db.migrations()) + 1))
 
     class Item:
         def __init__(self, name):

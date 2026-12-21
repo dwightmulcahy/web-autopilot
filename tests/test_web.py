@@ -45,7 +45,7 @@ def setup_admin(client, settings, username="dwight", password=PASSWORD):
 
 def test_health(client):
     assert client.get("/health").json() == {"status": "ok", "version": client.get("/health").json()["version"],
-                                            "schema": 1}
+                                            "schema": len(db.migrations())}
 
 
 def test_first_start_needs_setup_with_the_token(capsys, client, settings):

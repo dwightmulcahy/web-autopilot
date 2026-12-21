@@ -35,3 +35,16 @@ def test_the_check_catches_violations(tmp_path):
     for source in ("import web_autopilot.db", "from .. import db", "import requests", "importlib.import_module('x')"):
         (tmp_path / "x.py").write_text(source)
         assert not all(allowed(m, level) for m, level in imports(tmp_path / "x.py")), source
+
+
+ENGINE = CORE.parent / "engine"
+
+
+@pytest.mark.parametrize("path", sorted(ENGINE.glob("*.py")), ids=lambda p: p.name)
+def test_engine_imports_core_but_not_the_app(path):
+    """engine/ may use core and its own modules, never the web app, database or settings."""
+    for module, level in imports(path):
+        if level == 2:
+            assert module.split(".")[0] == "core", f"{path.name} imports ..{module}"
+        else:
+            assert allowed(module, level) or module.split(".")[0] in ("pydantic",), f"{path.name} imports {module}"

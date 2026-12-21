@@ -1,0 +1,66 @@
+{
+  "name": "Example: search and read the result",
+  "start_url": "https://www.example.com/",
+  "allowed_domains": [
+    ".example.com"
+  ],
+  "variables": [
+    {
+      "name": "term",
+      "kind": "text",
+      "default": "fares"
+    },
+    {
+      "name": "when",
+      "kind": "date",
+      "default": "today+14d",
+      "format": "%m/%d/%Y"
+    }
+  ],
+  "steps": [
+    {
+      "type": "wait_for",
+      "target": {
+        "candidates": [
+          {
+            "kind": "role",
+            "value": "heading",
+            "name": "example"
+          }
+        ]
+      }
+    },
+    {
+      "type": "assert",
+      "text_contains": "domain"
+    },
+    {
+      "type": "assert",
+      "label": "The More information link is there",
+      "target": {
+        "candidates": [
+          {
+            "kind": "role",
+            "value": "link",
+            "name": "more information"
+          },
+          {
+            "kind": "css",
+            "value": "a[href*='iana']"
+          }
+        ],
+        "fingerprint": {
+          "tag": "a"
+        }
+      }
+    }
+  ],
+  "limits": {
+    "max_pages": 5,
+    "run_timeout": 60
+  },
+  "behavior": {
+    "humanize": true,
+    "typos": true
+  }
+}

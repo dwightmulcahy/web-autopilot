@@ -42,6 +42,23 @@ On first start the log shows a one-time setup token (also in `data/setup-token`)
 | `WA_TIMEZONE` | `UTC` | IANA name |
 | `WA_LOG_LEVEL`, `WA_LOG_RETENTION_DAYS` | `INFO`, `14` | |
 
+### Automations
+
+An automation is a JSON file in a strict, versioned format: a start page, allowed domains, variables and a list of steps (`goto`, `click`, `fill`, `select`, `check`, `press`, `wait_for`, `assert`, `pause`, `scroll`). There are no scripts or expressions: placeholders are `{{ name }}` and nothing more. See [examples/automation-example.json](examples/automation-example.json).
+
+```bash
+web-autopilot import examples/automation-example.json     # each change becomes a new, immutable version
+web-autopilot run "Example: search and read the result" --test --var term=shoes
+web-autopilot approve RUN_ID                               # if the run stopped for approval
+```
+
+- **Targets** list several ranked locators (role, label, placeholder, text, CSS, test id) plus a fingerprint of the element. A locator must match exactly one visible element whose fingerprint agrees.
+- **Approval:** clicks, checks and keys marked `effect`, submit buttons, and Enter in a form stop the run until approved for that version. A match by a fallback locator needs its own approval.
+- **Secrets:** a `secret` variable can only fill a field marked `secret`. It's asked for at run time, never stored, never typed with typos, and masked in logs.
+- **Limits:** pages per run, run time, the gap between page loads. The run fails if the page leaves `allowed_domains`.
+- **Retries:** only steps that are safe to repeat are retried, and only after a browser error. A block page stops the run.
+- A version is marked tested when a `--test` run of exactly that version passes.
+
 ### In Docker
 
 ```bash

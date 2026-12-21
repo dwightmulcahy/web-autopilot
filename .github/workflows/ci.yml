@@ -47,6 +47,8 @@ jobs:
           AUTOPILOT_REQUIRE_SANDBOX: "1"
       - name: Core coverage >= 95%
         run: coverage report --include="src/web_autopilot/core/*" --fail-under=95
+      - name: Engine coverage >= 95%
+        run: coverage report --include="src/web_autopilot/engine/*" --fail-under=95
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.python == '3.15' && always()
         with:
@@ -111,7 +113,7 @@ jobs:
       - name: Health and first-run setup
         run: |
           for i in $(seq 30); do curl -fsS http://localhost:8080/health && break; sleep 2; done
-          curl -fsS http://localhost:8080/health | grep -q '"schema":1'
+          curl -fsS http://localhost:8080/health | grep -q '"status":"ok"'
           test "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:8080/login)" = "http://localhost:8080/setup"
           docker logs app 2>&1 | grep -q "setup token"
       - name: Readiness check inside the container

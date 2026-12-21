@@ -44,7 +44,7 @@ class Site(BaseHTTPRequestHandler):
         elif self.path == "/challenge":
             self.reply("<h1>Please verify you are human</h1>")
         else:
-            self.reply(self.server.pages.get(self.path, HOME))
+            self.reply(self.server.pages.get(self.path.split("?")[0], HOME))
 
     def do_POST(self):
         form = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
@@ -57,6 +57,8 @@ class Site(BaseHTTPRequestHandler):
                 self.reply("", 303, [("Location", "/choose" if self.server.choose else "/code")])
             else:
                 self.reply("", 303, cookie)
+        elif self.path != "/code":
+            self.reply("", 303, [("Location", "/done")])
         elif form.get("code") == ["482913"]:
             self.reply("", 303, cookie)
         else:
@@ -114,3 +116,23 @@ def close_databases(monkeypatch):
             con.close()
         except sqlite3.ProgrammingError:    # opened by the app in another thread, and closed there
             pass
+
+
+FORM = """<title>Shop</title><form method=post action=/buy>
+<label>Search <input name=q></label>
+<label>Size <select name=size><option>S</option><option>M</option><option value=l>Large</option></select></label>
+<label><input type=checkbox name=gift> Gift</label>
+<label>Password <input type=password name=pw></label>
+<button type=button id=find onclick="document.getElementById('out').innerText='Found ' + this.form.q.value">Find</button>
+<button type=submit>Buy now</button>
+</form><p id=out></p><div class=item>One</div><div class=item>Two</div>
+<a href="/next">Next page</a> <a href="{other}/home">Elsewhere</a>
+<div style='height:2000px'></div><p id=bottom>Bottom</p>"""
+
+
+@pytest.fixture
+def shop(site):
+    site.pages["/shop"] = FORM.format(other=site.url.replace("127.0.0.1", "localhost"))
+    site.pages["/next"] = "<h1>Next</h1><p>Page two</p>"
+    site.pages["/done"] = "<h1>Thanks for your order</h1>"
+    return site
