@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 
 from . import protection
 from .egress import EgressPolicy, EgressProxy
-from .errors import Blocked, PageBudgetExceeded
+from .errors import Blocked, PageBudgetExceeded, SandboxUnavailable
 from .human import Human, persona
 from .lock import RunLock
 from .pacing import daily_budget, step_pause
@@ -73,6 +73,9 @@ class BrowserConfig:
     max_pages_per_day: int | tuple[int, int] | None = None  # open() calls per profile per day; (lo, hi) = varies by day
     min_page_interval: float | tuple[float, float] = 0.0    # seconds between open() calls; (lo, hi) = step_pause
     restore_chrome_defaults: bool = False
+    # Chromium's own sandbox around page renderers. Needs a non-root user with user namespaces.
+    sandbox: bool = True
+    verify_sandbox: bool = False            # check chrome://sandbox at start; raise if not adequately sandboxed
     # Where the browser may connect; None turns the guard off. Default: any public host over https.
     egress: EgressPolicy | None = field(default_factory=EgressPolicy)
     # Added to the defaults, after them. A list, or one string split like a shell command line
@@ -136,6 +139,9 @@ class BrowserSession:
         env = dict(os.environ)
         if not c.headless and sys.platform.startswith("linux") and not env.get("DISPLAY"):
             self._xvfb, env["DISPLAY"] = start_xvfb(c.screen)
+        if c.sandbox and hasattr(os, "geteuid") and os.geteuid() == 0:
+            raise SandboxUnavailable("Chromium's sandbox can't run as root: run as a normal user, "
+                                     "or set sandbox=False (pages then run unconfined)")
         options = self._options(env)
         if c.egress is not None:
             self.egress = EgressProxy(c.egress).start()
@@ -148,6 +154,10 @@ class BrowserSession:
         self.context.set_default_timeout(c.timeout * 1000)
         self._import_cookies()
         self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
+        if c.sandbox and c.verify_sandbox:
+            status = self.sandbox_status()
+            if not status["sandboxed"]:
+                raise SandboxUnavailable(f"Chromium isn't adequately sandboxed: {status['details']}")
         self.human = Human(self.page, sleep=self._sleep, persona=persona(c.profile))
 
     def _options(self, env):
@@ -160,7 +170,8 @@ class BrowserSession:
                 log.warning("GPU not used: %s", problem)
             else:
                 args += [*GPU_ARGS, *c.extra_gpu_args]
-        options = {"headless": c.headless, "no_viewport": True, "env": env, **c.launch_options}
+        options = {"headless": c.headless, "no_viewport": True, "env": env, "chromium_sandbox": c.sandbox,
+                   **c.launch_options}
         options["args"] = [*args, *c.launch_options.get("args", [])]
         ignore = c.launch_options.get("ignore_default_args", [])
         if ignore is not True:          # True = Playwright adds none of its defaults
@@ -173,6 +184,17 @@ class BrowserSession:
             if value:
                 options[key] = value
         return options
+
+    def sandbox_status(self):
+        """Chromium's sandbox report: {"sandboxed": bool, "details": {layer: value}}."""
+        page = self.context.new_page()
+        try:
+            page.goto("chrome://sandbox")
+            text = page.locator("body").inner_text(timeout=5000)
+        finally:
+            page.close()
+        details = dict(line.split("\t", 1) for line in text.splitlines() if "\t" in line)
+        return {"sandboxed": "You are adequately sandboxed" in text, "details": details}
 
     def _note_request(self, request):
         try:
@@ -204,6 +226,11 @@ class BrowserSession:
                 return self._pw.chromium.launch_persistent_context(profile_dir, **options)
             except PlaywrightError as e:
                 error, reason = e, str(e).splitlines()[0]
+                if "No usable sandbox" in str(e):
+                    raise SandboxUnavailable(
+                        "Chromium found no usable sandbox. It needs unprivileged user namespaces: on Ubuntu 24.04 "
+                        "set kernel.apparmor_restrict_unprivileged_userns=0; in Docker use the default seccomp "
+                        "profile or one that allows clone/unshare. Or set sandbox=False.") from None
             if "is not found" in str(error) or "Executable doesn't exist" in str(error):
                 break       # not installed: trying again won't help
             if attempt < attempts:
