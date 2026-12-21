@@ -82,6 +82,8 @@ BrowserConfig(
     max_pages_per_day=200,                  # open() raises PageBudgetExceeded after that; runner retries tomorrow
     min_page_interval=8,                    # seconds between open() calls
     restore_chrome_defaults=True,           # popups, back/forward cache etc. as in normal Chrome
+    extra_args=os.environ.get("EXTRA_ARGS", ""),    # added to the launch defaults; a list or a command-line string
+    extra_gpu_args=[], extra_ignore_default_args=[],
 )
 ```
 

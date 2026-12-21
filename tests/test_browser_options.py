@@ -93,3 +93,22 @@ def test_runner_waits_until_tomorrow_when_over_budget(tmp_path):
     local = now.astimezone()
     assert o.status == "over_budget" and o.failures == 0
     assert o.next_at == (local + timedelta(days=1)).replace(hour=0, minute=5, second=0, microsecond=0)
+
+
+def test_extra_launch_args(tmp_path):
+    device = tmp_path / "renderD128"
+    device.write_text("")
+    c = BrowserConfig(extra_args="--foo '--bar=a b'", extra_gpu_args=["--gpu-x"], extra_ignore_default_args="--ign",
+                      gpu=True, gpu_device=str(device), restore_chrome_defaults=True)
+    assert c.extra_args == ["--foo", "--bar=a b"] and c.extra_ignore_default_args == ["--ign"]
+    options = BrowserSession(c)._options({})
+    args = options["args"]
+    assert args.index("--no-first-run") < args.index("--foo") and "--bar=a b" in args
+    assert args.index("--use-angle=vulkan") < args.index("--gpu-x")
+    assert options["ignore_default_args"][-1] == "--ign" and "--disable-popup-blocking" in options["ignore_default_args"]
+    no_gpu = BrowserSession(dataclasses.replace(c, gpu=False))._options({})
+    assert "--gpu-x" not in no_gpu["args"]
+    plain = BrowserSession(BrowserConfig(extra_ignore_default_args=["--ign"]))._options({})
+    assert plain["ignore_default_args"] == ["--ign"]
+    everything = BrowserSession(BrowserConfig(launch_options={"ignore_default_args": True}, extra_ignore_default_args=["x"]))
+    assert everything._options({})["ignore_default_args"] is True
