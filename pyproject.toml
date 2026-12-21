@@ -28,6 +28,15 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 warn_return_any = false
 
+[tool.coverage.run]
+branch = true
+source = ["web_autopilot"]
+concurrency = ["thread", "greenlet"]      # Playwright's sync API runs on greenlets
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
 testpaths = ["tests"]
