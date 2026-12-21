@@ -14,10 +14,11 @@ import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from typing import cast
 from urllib.parse import urlsplit
 
+from playwright.sync_api import BrowserContext, Page, Playwright, sync_playwright
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import sync_playwright
 
 from . import protection
 from .egress import EgressPolicy, EgressProxy
@@ -96,7 +97,8 @@ class BrowserConfig:
         if self.profile is not None and not re.fullmatch(r"[\w-][\w.-]*", self.profile):
             raise ValueError("profile may only contain letters, digits, '.', '_' and '-'")
         (x, y), (w, h) = self.window_position, self.window
-        self.screen = tuple(self.screen or (x + w, y + h + TASKBAR))
+        sw, sh = self.screen or (x + w, y + h + TASKBAR)
+        self.screen = (int(sw), int(sh))
         if self.screen[0] < x + w or self.screen[1] < y + h:
             raise ValueError(f"a {w}x{h} window at {x},{y} doesn't fit on a {self.screen[0]}x{self.screen[1]} screen")
 
@@ -108,10 +110,16 @@ class BrowserSession:
     def __init__(self, config=None, sleep=time.sleep):
         self.config = config or BrowserConfig()
         self._sleep = sleep
-        self.page = self.human = self.context = None
-        self._pw = self._xvfb = self._lock = self._tmp = None
+        # page, human and context exist only while the session is open
+        self.page: Page = cast(Page, None)
+        self.human: Human = cast(Human, None)
+        self.context: BrowserContext = cast(BrowserContext, None)
+        self._pw: Playwright | None = None
+        self._xvfb: subprocess.Popen[bytes] | None = None
+        self._lock: RunLock | None = None
+        self._tmp: Path | None = None
         self._headers, self._last_open = {}, None
-        self.egress = None
+        self.egress: EgressProxy | None = None
 
     def __enter__(self):
         try:
@@ -226,9 +234,12 @@ class BrowserSession:
         return protection.identify(names, headers)
 
     def _launch(self, profile_dir, options, attempts=3):
+        pw = self._pw
+        if pw is None:
+            raise RuntimeError("Playwright isn't started")
         for attempt in range(1, attempts + 1):      # Chrome occasionally exits while starting
             try:
-                return self._pw.chromium.launch_persistent_context(profile_dir, **options)
+                return pw.chromium.launch_persistent_context(profile_dir, **options)
             except PlaywrightError as e:
                 error, reason = e, str(e).splitlines()[0]
                 if "No usable sandbox" in str(e):
@@ -245,10 +256,10 @@ class BrowserSession:
                     c = self.config
                     self._xvfb, options["env"]["DISPLAY"] = start_xvfb(c.screen)
         if not (options.get("channel") and self.config.channel_fallback
-                and Path(self._pw.chromium.executable_path).exists()):
+                and Path(pw.chromium.executable_path).exists()):
             raise error
         log.warning("%s unavailable (%s); using Playwright's Chromium", options["channel"], reason)
-        return self._pw.chromium.launch_persistent_context(
+        return pw.chromium.launch_persistent_context(
             profile_dir, **{k: v for k, v in options.items() if k != "channel"})
 
     def _import_cookies(self):
@@ -273,9 +284,10 @@ class BrowserSession:
                              protection.describe(found))
         except Exception as e:
             log.debug("protection signals: %s", e)
-        for step in (lambda: self.context and self.context.close(), lambda: self._pw and self._pw.stop()):
+        for step in (self.context.close if self.context else None, self._pw.stop if self._pw else None):
             try:
-                step()
+                if step:
+                    step()
             except Exception as e:      # a crashed browser must not stop the rest of the clean-up
                 log.warning("Closing the browser: %s", str(e).splitlines()[0] if str(e) else e)
         if self.egress:
@@ -291,7 +303,8 @@ class BrowserSession:
             self._lock.release()
         if self._tmp:
             shutil.rmtree(self._tmp, ignore_errors=True)
-        self.context = self._pw = self._xvfb = self._lock = self._tmp = self.egress = None
+        self.context = cast(BrowserContext, None)
+        self._pw = self._xvfb = self._lock = self._tmp = self.egress = None
 
     # ---------- pages ----------
     def open(self, url, where=None, look_around=False):
@@ -318,8 +331,8 @@ class BrowserSession:
                 raise PageBudgetExceeded(f"{key} has used its {limit} page loads for today")
             store.set(key, {"day": today, "pages": used + 1})
         if c.min_page_interval and self._last_open is not None:    # after the budget check: no wait for nothing
-            gap = c.min_page_interval
-            gap = step_pause(*gap, rng=self.human.rng) if isinstance(gap, tuple) else gap
+            interval = c.min_page_interval
+            gap = step_pause(interval[0], interval[1], rng=self.human.rng) if isinstance(interval, tuple) else interval
             wait = gap - (time.monotonic() - self._last_open)
             if wait > 0:
                 self._sleep(wait)

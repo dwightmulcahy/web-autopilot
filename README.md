@@ -124,6 +124,7 @@ apt-get install -y --no-install-recommends xvfb fonts-liberation fonts-liberatio
 pip install -e . -r requirements-dev.txt && playwright install chromium
 pytest
 ruff check . --select F
+mypy
 ```
 
 Release: set the version in `pyproject.toml`, merge, then `git tag v0.1.0 && git push origin v0.1.0`.
