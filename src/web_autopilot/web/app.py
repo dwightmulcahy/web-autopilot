@@ -57,7 +57,9 @@ def create_app(settings: Settings) -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
+        app.state.scheduler.start()
         yield
+        app.state.scheduler.stop()
         app.state.live_sessions.close_all()
         app.state.runner.shutdown()
 
@@ -201,6 +203,8 @@ def create_app(settings: Settings) -> FastAPI:
     context = Context(settings, templates, get_db, current, same_origin, check_csrf, page)
     register_outbox(app, context)
     register(app, context)
+    from .schedule_ui import register as register_schedules
+    register_schedules(app, context)
     return app
 
 

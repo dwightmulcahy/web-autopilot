@@ -70,6 +70,17 @@ web-autopilot approve RUN_ID                               # if the run stopped 
 - **Extraction:** an `extract` step reads a named dataset in one of four modes: `field` (one element), `list` (repeated `row` elements), `table` (columns named from the header) or `json` (a JSON response the page already loaded from an allowed host, by `url_contains` and an `items` path). Each field reads text, `value`, an attribute or `data-*`, optionally through a `pattern`, and converts to `text`, `number`, `integer`, `money` (amount and currency), `date`, `url` or `bool`. A missing or invalid required value, or a row count outside `min_rows`/`max_rows`, fails the step: bad data is never stored.
 - **Changes:** each successful run's data is stored, unchangeable, and compared with the previous run's, matching rows by the `key` fields (or their whole content): added, removed and changed rows show on the run page. The automation page downloads the latest data or the full history as CSV or JSON. CSV cells that a spreadsheet would run as a formula start with `'`.
 
+### Schedules
+
+An automation's page has a **Schedule**: every N minutes (15 or more), at set times, or every N minutes between two times. Each can be limited to some weekdays and given its own time zone, a random delay of up to an hour, and a grace period. Schedules are kept with the app, not in the exported definition.
+
+- **Only a tested version runs:** scheduled runs use the latest version once it has passed a test run. An automation that needs secret values, or variables without defaults, can't be scheduled.
+- **One run at a time,** shared with manual runs. Each planned time becomes one job with a unique key, so it runs at most once. A job that can't start within its grace period is recorded as missed.
+- **Clock changes:** intervals count real minutes. Set times follow the wall clock. A time skipped by a spring-forward change moves forward by the gap (02:30 runs at 03:30). A time repeated by a fall-back change runs once.
+- **Restarts:** a run in progress when the app stopped is marked interrupted and isn't repeated. Times missed while the app was down are recorded as missed. With **catch up**, only the latest missed time runs, and nothing older than two days is planned.
+- **Watchdog:** a run that outlives its time limit plus two minutes is cancelled.
+- **Blocks:** a blocked run pauses the schedule until you resume it on the automation's page.
+
 ### Notifications
 
 An automation's `notifications` send email after a run: `when` is `changed` (a dataset differs from the previous run), `succeeded`, `failed` or `always`, optionally for one `dataset` and only when some rows match all `conditions` (`{"field": "price", "op": "lt", "value": 100}`; operators `eq ne lt le gt ge contains exists missing`, money compares by amount).
