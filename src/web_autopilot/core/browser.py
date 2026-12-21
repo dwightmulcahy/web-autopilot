@@ -149,6 +149,7 @@ class BrowserSession:
             options["proxy"] = {"server": self.egress.url}
             options["args"] = [*options["args"], "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]
         self._pw = sync_playwright().start()
+        self._profile_dir = profile_dir.resolve()
         self.context = self._launch(str(profile_dir), options)
         self.context.on("request", self._note_request)
         self.context.set_default_timeout(c.timeout * 1000)
@@ -186,9 +187,13 @@ class BrowserSession:
         return options
 
     def sandbox_status(self):
-        """Chromium's sandbox report: {"sandboxed": bool, "details": {layer: value}}."""
+        """{"sandboxed": bool, "details": {...}}. On Linux, from the renderer processes themselves: each must be
+        under a seccomp filter and in its own PID namespace. Elsewhere, Chromium's chrome://sandbox page."""
         page = self.context.new_page()
         try:
+            page.set_content("<p>sandbox check</p>")
+            if sys.platform.startswith("linux"):
+                return linux_renderer_sandbox(self._profile_dir)
             page.goto("chrome://sandbox")
             text = page.locator("body").inner_text(timeout=5000)
         finally:
@@ -365,6 +370,46 @@ class BrowserSession:
         except (PlaywrightError, OSError) as e:
             log.warning("Screenshot %s failed: %s", path.name, str(e).splitlines()[0])
             return None
+
+
+def linux_renderer_sandbox(profile_dir, proc=Path("/proc")):
+    """Check the renderer processes of the browser using this profile: seccomp mode 2 (filter) and a PID
+    namespace not ours."""
+    own_ns = os.readlink(proc / "self" / "ns" / "pid")
+    parent, args = {}, {}
+    for entry in proc.iterdir():
+        if entry.name.isdigit():
+            try:
+                stat = (entry / "stat").read_text()
+                parent[entry.name] = stat.rsplit(")", 1)[1].split()[1]
+                args[entry.name] = (entry / "cmdline").read_bytes()
+            except (OSError, IndexError):       # exited, or not ours to read
+                continue
+    # Chromium rewrites child processes' arguments into one space-separated string, so match substrings.
+    marker = f"--user-data-dir={profile_dir}".encode()
+    browsers = {pid for pid, a in args.items() if marker in a.replace(b"\0", b" ").split(b" ") and b"--type=" not in a}
+
+    def ours(pid):
+        for _ in range(16):
+            pid = parent.get(pid)
+            if pid is None or pid == "0":
+                return False
+            if pid in browsers:
+                return True
+        return False
+    renderers = []
+    for pid, a in args.items():
+        if b"--type=renderer" in a.replace(b"\0", b" ").split(b" ") and ours(pid):
+            try:
+                seccomp = next((line.split(":")[1].strip() for line in (proc / pid / "status").read_text().splitlines()
+                                if line.startswith("Seccomp:")), "?")
+                renderers.append((seccomp, os.readlink(proc / pid / "ns" / "pid") != own_ns))
+            except OSError:
+                continue
+    details = {"renderers": len(renderers), "seccomp filter": all(s == "2" for s, _ in renderers),
+               "own PID namespace": all(ns for _, ns in renderers)}
+    return {"sandboxed": bool(renderers) and details["seccomp filter"] and details["own PID namespace"],
+            "details": details}
 
 
 def start_xvfb(size, timeout=10, attempts=3):
