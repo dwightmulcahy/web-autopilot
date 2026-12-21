@@ -79,6 +79,20 @@ jobs:
           path: dist/
           retention-days: 7
 
+  js:
+    name: Browser scripts (coverage >= 90%)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.15"
+      - name: Playwright's bundled Node runs the tests; npm only installs jsdom from the lockfile
+        run: |
+          pip install "$(grep '^playwright==' requirements.txt)"
+          npm ci --ignore-scripts --no-audit --no-fund
+      - run: python scripts/js_tests.py
+
   compose:
     name: Validate Compose files
     runs-on: ubuntu-latest

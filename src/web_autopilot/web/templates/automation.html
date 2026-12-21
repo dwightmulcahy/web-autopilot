@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ a.name }}{% endblock %}
+{% block content %}
+<div class="bar"><h1>{{ a.name }} <small>v{{ v.version }}</small></h1>
+  <span><a class="button secondary" href="/automations/{{ v.automation_id }}/edit">Edit</a> <a class="button secondary" href="/automations/{{ v.automation_id }}/export">Export</a></span></div>
+{% if saved %}<p class="message">Saved as version {{ v.version }}. Test it before scheduling.</p>{% endif %}
+<p>{% if v.tested_at %}<span class="status succeeded">tested</span> {{ v.tested_at[:16].replace('T', ' ') }}{% else %}<span class="status awaiting_approval">not tested</span> This version hasn't passed a test run yet.{% endif %}</p>
+<p class="hint">{{ a.start_url }} · allowed: {{ a.allowed_domains | join(', ') }}</p>
+<h2>Steps</h2>
+<ol class="steps">{% for s in steps %}<li>{{ a.steps[loop.index0].label or s }}{% if a.steps[loop.index0].optional %} <small>(optional)</small>{% endif %}</li>{% endfor %}</ol>
+<h2>Run</h2>
+<form method="post" action="/automations/{{ v.automation_id }}/run" class="card">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  {% for var in a.variables %}
+  <label>{{ var.name }}{% if var.kind == 'secret' %} (secret: used for this run only){% endif %}
+    <input name="var_{{ var.name }}" {% if var.kind == 'secret' %}type="password" autocomplete="off"{% endif %} placeholder="{{ var.default or '' }}" {% if var.required and not var.default and var.kind != 'secret' %}required{% endif %}></label>
+  {% endfor %}
+  <span><button name="kind" value="test">Test run</button> <button name="kind" value="manual" class="secondary">Run</button></span>
+</form>
+<h2>Recent runs</h2>
+{% if runs %}
+<table><thead><tr><th>Run</th><th>Version</th><th>Kind</th><th>Status</th><th>Started</th></tr></thead><tbody>
+{% for r in runs %}<tr><td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td><td>v{{ r.version }}</td><td>{{ r.kind }}</td>
+<td><span class="status {{ r.status }}">{{ r.status.replace('_', ' ') }}</span></td><td>{{ (r.started_at or r.created_at)[:16].replace('T', ' ') }}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p>No runs yet.</p>{% endif %}
+<h2>Versions</h2>
+<ul>{% for ver in versions %}<li>v{{ ver.version }} · {{ ver.created_at[:16].replace('T', ' ') }} by {{ ver.created_by or '?' }}{% if ver.tested_at %} · tested{% endif %}</li>{% endfor %}</ul>
+{% endblock %}

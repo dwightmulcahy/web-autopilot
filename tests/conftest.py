@@ -136,3 +136,20 @@ def shop(site):
     site.pages["/next"] = "<h1>Next</h1><p>Page two</p>"
     site.pages["/done"] = "<h1>Thanks for your order</h1>"
     return site
+
+
+# A page with elements at fixed places, so tests can click them through the live view by position.
+RECORD_PAGE = """<title>Rec</title><style>body{margin:0} .p{position:absolute;left:20px}</style>
+<input id=q name=q aria-label=Search class=p style="top:20px;width:300px;height:30px">
+<button id=go class=p style="top:80px;width:120px;height:40px" onclick="out.textContent='Found ' + q.value">Find</button>
+<input type=password name=pw aria-label=Password class=p style="top:140px;width:300px;height:30px">
+<a href=/next class=p style="top:200px;font-size:24px">Next page</a>
+<p id=out class=p style="top:260px"></p>"""
+POSITIONS = {"q": (100, 35), "go": (60, 100), "pw": (100, 155), "next": (60, 213)}
+
+
+@pytest.fixture
+def recsite(site):
+    site.pages["/rec"] = RECORD_PAGE
+    site.pages["/next"] = "<h1>Next</h1><p>Page two</p>"
+    return site

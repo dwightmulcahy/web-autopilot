@@ -13,3 +13,25 @@ button { font: inherit; padding: .5rem 1rem; border: 0; border-radius: 6px; back
 .message { padding: .6rem .9rem; border-radius: 6px; background: #27ae6022; border: 1px solid #27ae6066; }
 footer { text-align: center; opacity: .6; font-size: .85rem; padding: 2rem; }
 code { font-size: .95em; }
+main.wide { max-width: 90rem; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.button { display: inline-block; padding: .5rem 1rem; border-radius: 6px; background: var(--accent); color: #fff; text-decoration: none; }
+.secondary { background: #8883; color: inherit; }
+form.inline { display: inline; margin: 0; }
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid #8883; vertical-align: top; }
+.status { padding: .1rem .5rem; border-radius: 999px; font-size: .85rem; background: #8883; white-space: nowrap; }
+.status.succeeded, .status.ok { background: #27ae6033; } .status.failed, .status.blocked { background: #c0392b33; }
+.status.awaiting_approval, .status.skipped { background: #f39c1233; } .status.running, .status.queued { background: #2b59c333; }
+.hint { opacity: .75; font-size: .9rem; }
+textarea { font: .85rem ui-monospace, monospace; padding: .6rem; border: 1px solid #8888; border-radius: 6px; width: 100%; box-sizing: border-box; }
+.thumb { max-width: 160px; border: 1px solid #8884; border-radius: 4px; }
+.recorder { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 1fr); gap: 1rem; }
+.screen-wrap img { width: 100%; border: 1px solid #8886; border-radius: 6px; cursor: crosshair; outline-offset: 2px; background: #8881; min-height: 20rem; }
+.urlbar { display: flex; gap: .5rem; margin-bottom: .5rem; } .urlbar input { flex: 1; }
+.tools { display: grid; gap: .5rem; } .tools form { display: flex; gap: .5rem; } .tools input { flex: 1; min-width: 0; }
+.notices { padding-left: 1rem; font-size: .9rem; opacity: .85; }
+.steps li { margin: .25rem 0; }
+.editable li { display: flex; gap: .4rem; align-items: center; } .editable li span { flex: 1; }
+.editable button { padding: .15rem .5rem; font-size: .85rem; }
+@media (max-width: 60rem) { .recorder { grid-template-columns: 1fr; } }

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Record an automation{% endblock %}
+{% block content %}
+<h1>Record an automation</h1>
+<p>A browser opens on the server and you do the task once. Each click and entry becomes a step.</p>
+<form method="post" action="/automations/new" class="card">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>Name <input name="name" value="{{ name or '' }}" maxlength="120" required></label>
+  <label>Start page <input name="start_url" value="{{ start_url or '' }}" type="url" placeholder="https://www.example.com/" required></label>
+  <label>Allowed domains <input name="domains" value="{{ domains or '' }}" placeholder=".example.com"></label>
+  <p class="hint">The automation may only visit these. Default: the start page's host. A leading dot includes subdomains.</p>
+  <button>Open the browser</button>
+</form>
+{% endblock %}

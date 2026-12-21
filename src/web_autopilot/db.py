@@ -38,7 +38,9 @@ def checksum(sql: str) -> str:
 def connect(path: Path) -> sqlite3.Connection:
     """A connection with foreign keys on, WAL journaling and rows as sqlite3.Row. The file is owner-only."""
     new = not path.exists()
-    con = sqlite3.connect(path, timeout=15, isolation_level=None)       # explicit transactions only
+    # explicit transactions only; a connection may move between threads (FastAPI hands a request's work to a
+    # worker thread) but is never used by two at once
+    con = sqlite3.connect(path, timeout=15, isolation_level=None, check_same_thread=False)
     if new:
         os.chmod(path, 0o600)
     con.row_factory = sqlite3.Row

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Import an automation{% endblock %}
+{% block content %}
+<h1>Import an automation</h1>
+<form method="post" action="/automations/import" class="card">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>Automation JSON <textarea name="definition" rows="18" spellcheck="false" required>{{ definition or '' }}</textarea></label>
+  <p class="hint">If an automation with the same uuid exists, this becomes its next version.</p>
+  <button>Import</button>
+</form>
+{% endblock %}

@@ -1,0 +1,1 @@
+COOKIE = "wa_session"

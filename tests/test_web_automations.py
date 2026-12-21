@@ -1,0 +1,241 @@
+"""Automation pages through FastAPI's test client, with real browsers behind recording and runs."""
+import dataclasses
+import html
+import json
+import re
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from web_autopilot import automations, db, live, security
+from web_autopilot.engine import schema
+from web_autopilot.settings import Settings
+from web_autopilot.web.app import create_app
+
+from .conftest import POSITIONS
+
+PASSWORD = "correct horse battery"
+
+
+@pytest.fixture
+def app(tmp_path, config, monkeypatch, recsite):
+    monkeypatch.setattr(security, "_N", 2**10)
+    settings = Settings(data_dir=tmp_path / "data", cookie_secure=False)
+    test_config = dataclasses.replace(config, data_dir=settings.data_dir)
+    monkeypatch.setattr(live, "browser_config", lambda s, a: dataclasses.replace(test_config, profile="rec"))
+    monkeypatch.setattr(automations, "browser_config", lambda s, a: test_config)
+    with TestClient(create_app(settings), base_url="http://testserver") as client:
+        token = (settings.data_dir / "setup-token").read_text().strip()
+        client.post("/setup", data={"token": token, "username": "dwight", "password": PASSWORD, "confirm": PASSWORD})
+        client.settings, client.site = settings, recsite
+        yield client
+
+
+def csrf(client, path="/"):
+    return re.search(r'name="csrf" value="([^"]+)"', client.get(path).text).group(1)
+
+
+def text(response):
+    return html.unescape(response.text)
+
+
+def definition(site, **kw):
+    data = {"name": "Find shoes", "start_url": site.url + "/rec", "allowed_domains": ["127.0.0.1"],
+            "variables": [{"name": "term", "default": "shoes"}, {"name": "pw", "kind": "secret", "required": False}],
+            "steps": [{"type": "fill", "target": {"candidates": [{"kind": "css", "value": "#q"}]}, "value": "{{ term }}"},
+                      {"type": "click", "target": {"candidates": [{"kind": "css", "value": "#go"}]}, "effect": True},
+                      {"type": "assert", "text_contains": "Found {{ term }}"}],
+            "behavior": {"typos": False}}
+    data.update(kw)
+    return json.dumps(data)
+
+
+def wait_for_run(client, run_id, timeout=60):
+    end = time.monotonic() + timeout
+    con = db.connect(client.settings.db_path)
+    try:
+        while time.monotonic() < end:
+            status = con.execute("SELECT status FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
+            if status not in ("queued", "running"):
+                return status
+            time.sleep(0.2)
+    finally:
+        con.close()
+    raise AssertionError("run didn't finish")
+
+
+def import_(client, data):
+    return client.post("/automations/import", data={"csrf": csrf(client), "definition": data}, follow_redirects=False)
+
+
+def test_empty_list_and_pages_need_sign_in(app):
+    assert "No automations yet" in app.get("/").text
+    assert TestClient(app.app).get("/automations/new", follow_redirects=False).status_code == 303
+
+
+def test_import_view_edit_export(app):
+    bad = import_(app, '{"name": "x"}')
+    assert bad.status_code == 400 and "start_url" in text(bad)
+    response = import_(app, definition(app.site))
+    assert response.status_code == 303
+    page_url = response.headers["location"]
+    page = text(app.get(page_url))
+    assert "Find shoes" in page and "not tested" in page and "click '#go' (changes something" in page
+    assert "Find shoes" in app.get("/").text
+    exported = app.get(page_url + "/export")
+    assert exported.headers["content-disposition"] == 'attachment; filename="Find shoes v1.json"'
+    data = exported.json()
+    edit_csrf = csrf(app, page_url + "/edit")
+    assert app.post(page_url + "/edit", data={"csrf": edit_csrf, "definition": "{"}).status_code == 400
+    other = json.loads(definition(app.site))
+    assert "can't change" in text(app.post(page_url + "/edit", data={"csrf": edit_csrf, "definition": json.dumps(other)}))
+    data["description"] = "now with a description"
+    saved = app.post(page_url + "/edit", data={"csrf": edit_csrf, "definition": json.dumps(data)}, follow_redirects=False)
+    assert saved.headers["location"].endswith("?saved=1") and "v2" in app.get(page_url).text
+    same = app.post(page_url + "/edit", data={"csrf": edit_csrf, "definition": json.dumps(data)}, follow_redirects=False)
+    assert not same.headers["location"].endswith("?saved=1")
+    assert app.get("/automations/999").status_code == 404
+    assert app.post(page_url + "/edit", data={"csrf": "forged", "definition": "{}"}).status_code == 403
+
+
+def test_test_run_approval_and_rerun(app):
+    page_url = import_(app, definition(app.site)).headers["location"]
+    form = {"csrf": csrf(app, page_url), "kind": "test", "var_term": "boots", "var_pw": "s3cret!"}
+    run_url = app.post(page_url + "/run", data=form, follow_redirects=False).headers["location"]
+    run_id = int(run_url.rsplit("/", 1)[1])
+    assert wait_for_run(app, run_id) == "awaiting_approval"
+    page = text(app.get(run_url))
+    assert "Approve and allow" in page and "/artifacts/shots/" in page and "s3cret" not in page
+    shot = re.search(r'src="(/artifacts/[^"]+)"', page).group(1)
+    assert app.get(shot).headers["content-type"] == "image/png"
+    app.post(run_url + "/approve", data={"csrf": csrf(app)})
+    again = app.post(page_url + "/run", data=form, follow_redirects=False).headers["location"]
+    assert wait_for_run(app, int(again.rsplit("/", 1)[1])) == "succeeded"
+    assert "tested" in app.get(page_url).text and "boots" not in json.dumps(app.get(page_url + "/export").json())
+    manual = app.post(page_url + "/run", data={"csrf": csrf(app), "kind": "manual"}, follow_redirects=False)
+    assert wait_for_run(app, int(manual.headers["location"].rsplit("/", 1)[1])) == "succeeded"
+    assert app.get("/runs/999").status_code == 404
+
+
+def test_cancel_a_running_run(app):
+    data = json.loads(definition(app.site))
+    data["steps"] = [{"type": "wait_for", "text": "never appears", "timeout": 20}]
+    page_url = import_(app, json.dumps(data)).headers["location"]
+    run_url = app.post(page_url + "/run", data={"csrf": csrf(app, page_url), "kind": "test"},
+                       follow_redirects=False).headers["location"]
+    assert 'http-equiv="refresh"' in app.get(run_url).text
+    app.post(run_url + "/cancel", data={"csrf": csrf(app)})
+    assert wait_for_run(app, int(run_url.rsplit("/", 1)[1])) in ("failed", "cancelled")
+
+
+@pytest.mark.parametrize("path", ["/artifacts/../app.db", "/artifacts/profiles/x.png", "/artifacts/shots/none.png",
+                                  "/artifacts/shots/../secret.key", "/artifacts/events.db"])
+def test_artifacts_are_limited_to_screenshots(app, path):
+    (app.settings.data_dir / "profiles").mkdir(exist_ok=True)
+    (app.settings.data_dir / "profiles" / "x.png").write_bytes(b"png")
+    assert app.get(path).status_code == 404
+
+
+def test_new_recording_validation(app):
+    page = app.post("/automations/new", data={"csrf": csrf(app), "name": "x", "start_url": "ftp://x/"})
+    assert page.status_code == 400 and "http(s)" in text(page)
+    page = app.post("/automations/new", data={"csrf": csrf(app), "name": "x", "start_url": "https://a.example/",
+                                              "domains": "b.example"})
+    assert page.status_code == 400 and "start_url" in text(page)
+    assert app.get("/record/nope").status_code == 404
+
+
+def test_record_save_through_the_websocket(app):
+    site = app.site
+    response = app.post("/automations/new", data={"csrf": csrf(app), "name": "Recorded", "start_url": site.url + "/rec"},
+                        follow_redirects=False)
+    record_url = response.headers["location"]
+    sid = record_url.rsplit("/", 1)[1]
+    assert "Recording: Recorded" in app.get(record_url).text and "recording is open" in app.get("/").text
+    blocked = app.post("/automations/new", data={"csrf": csrf(app), "name": "two", "start_url": site.url + "/rec"})
+    assert "Another recording" in text(blocked)
+    with app.websocket_connect(f"/record/{sid}/ws", headers={"origin": "http://testserver"}) as ws:
+        seen = set()
+        while not {"frame", "live"} <= seen:
+            m = ws.receive_json()
+            seen.add(m["t"])
+            if m["t"] == "state" and m["state"] == "live":
+                seen.add("live")
+        x, y = POSITIONS["q"]
+        for kind in ("down", "up"):
+            ws.send_json({"t": "mouse", "kind": kind, "x": x, "y": y})
+        for ch in "abc":
+            ws.send_json({"t": "key", "key": ch})
+        ws.send_text("not json")
+        ws.send_text("x" * 5000)
+        x, y = POSITIONS["go"]
+        for kind in ("down", "up"):
+            ws.send_json({"t": "mouse", "kind": kind, "x": x, "y": y})
+        steps = []
+        while len(steps) < 2:
+            m = ws.receive_json()
+            if m["t"] == "state":
+                steps = m["steps"]
+                assert m["control"] is True
+    assert steps == ["fill 'Search' with 'abc'", "click 'Find'"]
+    saved = app.post(f"/record/{sid}/save", data={"csrf": csrf(app)}, follow_redirects=False)
+    assert "?saved=1" in saved.headers["location"]
+    assert "fill 'Search' with 'abc'" in text(app.get(saved.headers["location"]))
+    assert app.get(record_url).status_code == 404
+
+
+def test_saving_an_empty_recording_and_discarding(app):
+    site = app.site
+    sid = app.post("/automations/new", data={"csrf": csrf(app), "start_url": site.url + "/rec"},
+                   follow_redirects=False).headers["location"].rsplit("/", 1)[1]
+    assert app.post(f"/record/{sid}/save", data={"csrf": csrf(app)}, follow_redirects=False).headers["location"] \
+        == f"/record/{sid}"
+    deadline = time.monotonic() + 10
+    while "Nothing was recorded" not in str(app.app.state.live_sessions.get(sid, 1).snapshot()["notices"]):
+        assert time.monotonic() < deadline
+        time.sleep(0.1)
+    assert app.post(f"/record/{sid}/discard", data={"csrf": csrf(app)}, follow_redirects=False).headers["location"] == "/"
+    assert app.post(f"/record/{sid}/discard", data={"csrf": csrf(app)}).status_code == 404
+
+
+def test_websocket_refusals(app):
+    sid = app.post("/automations/new", data={"csrf": csrf(app), "start_url": app.site.url + "/rec"},
+                   follow_redirects=False).headers["location"].rsplit("/", 1)[1]
+    from starlette.websockets import WebSocketDisconnect
+    for headers, client in (({"origin": "https://evil.example"}, app), ({}, app),
+                            ({"origin": "http://testserver"}, TestClient(app.app))):
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(f"/record/{sid}/ws", headers=headers) as ws:
+                ws.receive_json()
+    with pytest.raises(WebSocketDisconnect):
+        with app.websocket_connect("/record/nope/ws", headers={"origin": "http://testserver"}) as ws:
+            ws.receive_json()
+    with app.websocket_connect(f"/record/{sid}/ws", headers={"origin": "http://testserver"}) as first:
+        first.receive_json()
+        with app.websocket_connect(f"/record/{sid}/ws", headers={"origin": "http://testserver"}) as second:
+            second.receive_json()
+            assert app.app.state.live_sessions.get(sid, 1).controller is not None
+    app.app.state.live_sessions.discard(sid)
+
+
+def test_interrupted_runs_are_marked_at_start_up(tmp_path, monkeypatch):
+    from web_autopilot.web.runs import recover
+    monkeypatch.setattr(security, "_N", 2**10)
+    settings = Settings(data_dir=tmp_path)
+    with TestClient(create_app(settings)):
+        pass
+    con = db.connect(settings.db_path)
+    v = automations.save(con, schema.parse(definition(type("S", (), {"url": "https://x.example"})(),
+                                                      allowed_domains=["x.example"])), "t")
+    run_id = automations.create_run(con, v.automation_id, "manual", {}, "t")
+    assert recover(settings) == 1
+    assert con.execute("SELECT status FROM runs WHERE id = ?", (run_id,)).fetchone()[0] == "interrupted"
+    assert recover(settings) == 0
+
+
+def test_runner_cancel_of_unknown_run(tmp_path):
+    from web_autopilot.web.runs import Runner
+    runner = Runner(Settings(data_dir=tmp_path), execute=lambda *a, **kw: "done")
+    assert runner.submit(1, {}).result(5) == "done" and runner.cancel(1) is False
+    runner.shutdown()

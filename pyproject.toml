@@ -17,6 +17,7 @@ dependencies = [
     "uvicorn>=0.56,<1",
     "jinja2>=3.1.6,<4",
     "python-multipart>=0.0.34",
+    "websockets>=17.4,<18",            # uvicorn needs it for the live view
 ]
 
 [project.scripts]

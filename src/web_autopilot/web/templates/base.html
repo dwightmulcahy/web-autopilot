@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Web Autopilot{% endblock %}</title>
 <link rel="stylesheet" href="/static/app.css">
+{% block head %}{% endblock %}
 </head>
 <body>
 <header>
@@ -17,7 +18,7 @@
   </nav>
   {% endif %}
 </header>
-<main>
+<main class="{% block wide %}{% endblock %}">
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if message %}<p class="message" role="status">{{ message }}</p>{% endif %}
 {% block content %}{% endblock %}

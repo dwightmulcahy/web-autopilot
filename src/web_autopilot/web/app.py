@@ -1,4 +1,5 @@
 """The web app: health check, first-admin setup, sign-in, sign-out and password change."""
+import contextlib
 import hmac
 import logging
 import sqlite3
@@ -15,9 +16,10 @@ from fastapi.templating import Jinja2Templates
 
 from .. import __version__, db, security
 from ..settings import Settings, prepare_data_dir, secret_key
+from .context import Context
 
 log = logging.getLogger(__name__)
-COOKIE = "wa_session"
+from .app_constants import COOKIE  # noqa: E402,F401  (re-exported)
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "
                                "frame-ancestors 'none'; form-action 'self'",
@@ -53,7 +55,13 @@ def create_app(settings: Settings) -> FastAPI:
     for name in settings.unknown:
         log.warning("Unknown setting %s ignored", name)
 
-    app = FastAPI(title="Web Autopilot", docs_url=None, redoc_url=None, openapi_url=None)
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        app.state.live_sessions.close_all()
+        app.state.runner.shutdown()
+
+    app = FastAPI(title="Web Autopilot", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     templates = Jinja2Templates(directory=str(resources.files("web_autopilot.web") / "templates"))
     app.mount("/static", StaticFiles(directory=str(resources.files("web_autopilot.web") / "static")), name="static")
 
@@ -80,8 +88,8 @@ def create_app(settings: Settings) -> FastAPI:
         if not hmac.compare_digest(session.csrf.encode(), offered.encode()):
             raise HTTPException(403, "The form expired. Reload the page and try again.")
 
-    def page(request: Request, name: str, status: int = 200, **context) -> HTMLResponse:
-        return templates.TemplateResponse(request, name, {"version": __version__, **context}, status_code=status)
+    def page(request: Request, template: str, status: int = 200, **context) -> HTMLResponse:
+        return templates.TemplateResponse(request, template, {"version": __version__, **context}, status_code=status)
 
     def set_session_cookie(response: Response, token: str) -> None:
         response.set_cookie(COOKIE, token, max_age=settings.session_hours * 3600, httponly=True,
@@ -166,10 +174,6 @@ def create_app(settings: Settings) -> FastAPI:
         response.delete_cookie(COOKIE, path="/", secure=settings.cookie_secure, httponly=True, samesite="strict")
         return response
 
-    @app.get("/", response_class=HTMLResponse)
-    def home(request: Request, session: security.Session = Depends(current)):
-        return page(request, "home.html", session=session)
-
     @app.get("/password", response_class=HTMLResponse)
     def password_form(request: Request, session: security.Session = Depends(current)):
         return page(request, "password.html", session=session)
@@ -192,6 +196,8 @@ def create_app(settings: Settings) -> FastAPI:
         return page(request, "password.html", session=session, message="Password changed. Other sessions "
                                                                        "were signed out.")
 
+    from .automations_ui import register
+    register(app, Context(settings, templates, get_db, current, same_origin, check_csrf, page))
     return app
 
 
