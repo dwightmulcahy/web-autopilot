@@ -44,6 +44,9 @@ class Settings:
     timezone: str = "UTC"
     log_level: str = "INFO"
     log_retention_days: int = 14
+    browser_headless: bool = False      # False: a real window on a virtual display (Xvfb)
+    browser_sandbox: bool = True
+    browser_executable: str | None = None
     unknown: tuple[str, ...] = field(default=(), compare=False)    # WA_* names this version doesn't know
 
     @classmethod
@@ -65,6 +68,9 @@ class Settings:
         take("HOST", lambda n, r: r.strip())
         take("PORT", lambda n, r: _int(n, r, 1, 65535))
         take("COOKIE_SECURE", _bool)
+        take("BROWSER_HEADLESS", _bool)
+        take("BROWSER_SANDBOX", _bool)
+        take("BROWSER_EXECUTABLE", lambda n, r: r.strip())
         take("SESSION_HOURS", lambda n, r: _int(n, r, 1, 24 * 30))
         take("LOG_RETENTION_DAYS", lambda n, r: _int(n, r, 1, 3650))
 

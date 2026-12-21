@@ -14,7 +14,7 @@ def env(tmp_path, monkeypatch):
 
 
 def test_migrate_twice(capsys, env):
-    assert cli.main(["migrate"]) == 0 and "applied [1]" in capsys.readouterr().out
+    assert cli.main(["migrate"]) == 0 and "applied [1, " in capsys.readouterr().out
     assert cli.main(["migrate"]) == 0 and "up to date" in capsys.readouterr().out
 
 
@@ -46,7 +46,7 @@ def test_check_reports_each_item(monkeypatch, capsys, env):
     monkeypatch.setattr(cli.os, "geteuid", lambda: 1000)
     assert cli.main(["check"]) == 0
     out = capsys.readouterr().out
-    assert "ok  data folder" in out and "ok  database: schema 0 of 1" in out and "unknown WA_SURPRISE" in out
+    assert "ok  data folder" in out and f"ok  database: schema 0 of {len(db.migrations())}" in out and "unknown WA_SURPRISE" in out
     monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
     monkeypatch.setattr(cli.shutil, "which", lambda name: None)
     assert cli.main(["check"]) == 1
