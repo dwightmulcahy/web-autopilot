@@ -129,7 +129,7 @@ def main() -> int:
         status = wait_run(c, run, ("succeeded", "failed", "blocked", "awaiting_approval"))
         check(status == "succeeded", f"test run {status}: {c.get(run)[:2000]}")
         data = c.get(page.rstrip("/") + "/data/page.csv")
-        check("Example Domain" in data, f"extracted data: {data[:200]!r}")
+        check("domain is for use" in data, f"extracted data: {data[:200]!r}")
         step("schedule on")
         c.post(page + "/schedule", {"csrf": c.csrf(page), **form})
         check('<span class="status succeeded">on</span>' in c.get(page), "the schedule didn't turn on")
@@ -155,7 +155,7 @@ def main() -> int:
         cut = run_status(c, long_run)       # interrupted if the stop killed it, cancelled if it stopped cleanly
         check(cut in ("interrupted", "cancelled"), f"the cut-off run is {cut}")
         check('<span class="status succeeded">on</span>' in c.get(page), "the schedule is off after the restart")
-        check("Example Domain" in c.get(page.rstrip("/") + "/data/page.csv"), "the data is gone")
+        check("domain is for use" in c.get(page.rstrip("/") + "/data/page.csv"), "the data is gone")
     runs = c.get("/runs")
     check(runs.count('href="/runs/') >= (1 if args.offline else 2), "run history is missing")
     print("acceptance passed")

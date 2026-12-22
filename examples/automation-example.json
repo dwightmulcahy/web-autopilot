@@ -23,9 +23,8 @@
       "target": {
         "candidates": [
           {
-            "kind": "role",
-            "value": "heading",
-            "name": "example"
+            "kind": "css",
+            "value": "a[href*='iana']"
           }
         ]
       }
@@ -36,13 +35,13 @@
     },
     {
       "type": "assert",
-      "label": "The More information link is there",
+      "label": "The Learn more link is there",
       "target": {
         "candidates": [
           {
             "kind": "role",
             "value": "link",
-            "name": "more information"
+            "name": "learn more"
           },
           {
             "kind": "css",
@@ -62,14 +61,15 @@
         "candidates": [
           {
             "kind": "css",
-            "value": "h1"
+            "value": "body"
           }
         ]
       },
       "fields": [
         {
-          "name": "heading",
-          "type": "text"
+          "name": "notice",
+          "type": "text",
+          "css": "p"
         }
       ]
     }
