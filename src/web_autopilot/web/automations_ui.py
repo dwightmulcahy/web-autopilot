@@ -5,11 +5,12 @@ import re
 import sqlite3
 from pathlib import Path
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
-from .. import automations, db, security
+from .. import automations, db, scheduler, security
 from .. import export as exports
 from ..core.egress import canonical_host
 from ..engine import schema
@@ -176,7 +177,18 @@ def register(app: FastAPI, ctx: Context) -> None:
         steps = [describe(step.model_dump(mode="json", exclude_none=True)) for step in v.automation.steps]
         return ctx.page(request, "automation.html", session=session, v=v, a=v.automation, steps=steps, runs=runs,
                         versions=versions, saved=request.query_params.get("saved"),
-                        datasets=automations.datasets(con, automation_id))
+                        datasets=automations.datasets(con, automation_id), **schedule_context(con, automation_id),
+                        schedule_error=request.query_params.get("schedule_error"))
+
+    def schedule_context(con: sqlite3.Connection, automation_id: int) -> dict:
+        row = scheduler.get(con, automation_id)
+        current = scheduler.Schedule.model_validate_json(row["definition"]) if row else None
+        zone = current.timezone if current and current.timezone else settings.timezone
+        return {"schedule": row, "plan": current or scheduler.Schedule(kind="interval", every_minutes=360),
+                "plan_text": scheduler.describe(current) if current else "", "zone": zone,
+                "upcoming": [t.astimezone(ZoneInfo(zone)).strftime("%a %Y-%m-%d %H:%M")
+                             for t in scheduler.upcoming(con, settings, automation_id)],
+                "jobs": scheduler.jobs(con, automation_id), "schedulable": scheduler.can_schedule(con, automation_id)}
 
     def dataset_name(name: str) -> str:
         if not re.fullmatch(r"[a-z_][a-z0-9_]{0,39}", name):

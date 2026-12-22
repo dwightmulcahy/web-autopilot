@@ -327,3 +327,64 @@ def test_outbox_send_and_test_email(tmp_path, monkeypatch, config, recsite):
         assert mid in sent
         assert client.post(f"/outbox/{mid}/discard", data={"csrf": csrf(client)}).status_code == 409   # queued now
         con.close()
+
+
+def test_schedule_form_resume_and_cancel(app):
+    from web_autopilot import scheduler
+    page_url = import_(app, definition(app.site, variables=[{"name": "term", "default": "shoes"}]))\
+        .headers["location"]
+    aid = int(page_url.rsplit("/", 1)[1])
+    form = {"csrf": csrf(app, page_url), "kind": "daily", "times": "07:30, 18:00", "days": ["mon", "fri"],
+            "timezone": "America/Costa_Rica", "jitter_minutes": "5", "grace_minutes": "30", "enabled": "on"}
+    response = app.post(page_url + "/schedule", data=form, follow_redirects=False)
+    assert "schedule_error=" in response.headers["location"]
+    assert "hasn't passed a test run" in text(app.get(response.headers["location"]))
+    assert "Can't run on a schedule yet" in text(app.get(page_url))
+    bad = app.post(page_url + "/schedule", data={**form, "times": "", "every_minutes": "x"}, follow_redirects=False)
+    assert "at least one time" in text(app.get(bad.headers["location"]))
+    con = db.connect(app.settings.db_path)
+    with db.transaction(con):
+        con.execute("UPDATE automation_versions SET tested_at = 'x' WHERE automation_id = ?", (aid,))
+    app.post(page_url + "/schedule", data=form)
+    page = text(app.get(page_url))
+    assert "at 07:30, 18:00, Mon, Fri, ±5 min (America/Costa_Rica)" in page and "next: " in page
+    with db.transaction(con):
+        con.execute("UPDATE schedules SET paused_reason = 'run 1 was blocked: review'")
+        con.execute("INSERT INTO jobs(automation_id, occurrence_key, planned_for, due_at, status, created_at, "
+                    "updated_at) VALUES (?, 'k', '2027-01-01T00:00:00+00:00', 'x', 'pending', 'x', 'x')", (aid,))
+    assert "I've checked: resume" in text(app.get(page_url))
+    app.post(page_url + "/schedule/resume", data={"csrf": csrf(app)})
+    assert scheduler.get(con, aid)["paused_reason"] is None
+    app.post("/jobs/1/cancel", data={"csrf": csrf(app)})
+    assert con.execute("SELECT status FROM jobs WHERE id = 1").fetchone()[0] == "cancelled"
+    with db.transaction(con):
+        con.execute("UPDATE jobs SET status = 'leased', run_id = NULL WHERE id = 1")
+    assert app.post("/jobs/1/cancel", data={"csrf": csrf(app)}, follow_redirects=False).status_code == 303
+    assert app.post("/jobs/9/cancel", data={"csrf": csrf(app)}).status_code == 404
+    assert app.post("/automations/99/schedule", data={"csrf": csrf(app)}).status_code == 404
+    con.close()
+
+
+def test_a_scheduled_run_goes_through_the_runner(app):
+    from datetime import datetime, timedelta, timezone
+    page_url = import_(app, definition(app.site, variables=[], steps=[{"type": "assert", "text_contains": "Find"}]))\
+        .headers["location"]
+    aid = int(page_url.rsplit("/", 1)[1])
+    con = db.connect(app.settings.db_path)
+    with db.transaction(con):
+        con.execute("UPDATE automation_versions SET tested_at = 'x' WHERE automation_id = ?", (aid,))
+    from web_autopilot import scheduler
+    start = datetime.now(timezone.utc) - timedelta(minutes=16)
+    scheduler.save(con, aid, scheduler.Schedule(kind="interval", every_minutes=15), True, "dwight", now=start)
+    w = app.app.state.scheduler
+    w.plan(con)
+    assert w.work(con) is not None
+    run_id = con.execute("SELECT run_id FROM jobs").fetchone()[0]
+    assert wait_for_run(app, run_id) == "succeeded"
+    for _ in range(100):
+        w.work(con)
+        if con.execute("SELECT status FROM jobs").fetchone()[0] == "done":
+            break
+        time.sleep(0.05)
+    assert con.execute("SELECT status, detail FROM jobs").fetchone()[:] == ("done", "run succeeded")
+    con.close()

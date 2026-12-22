@@ -28,6 +28,37 @@
 <td><a href="/automations/{{ v.automation_id }}/data/{{ d.name }}.csv">CSV</a> · <a href="/automations/{{ v.automation_id }}/data/{{ d.name }}.json">JSON</a> · history <a href="/automations/{{ v.automation_id }}/data/{{ d.name }}/history.csv">CSV</a> <a href="/automations/{{ v.automation_id }}/data/{{ d.name }}/history.json">JSON</a></td></tr>{% endfor %}
 </tbody></table>
 {% endif %}
+<h2 id="schedule">Schedule</h2>
+{% if schedule_error %}<p class="error" role="alert">{{ schedule_error }}</p>{% endif %}
+{% if schedule and schedule.paused_reason %}
+<form method="post" action="/automations/{{ v.automation_id }}/schedule/resume" class="card">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <p><strong>Paused:</strong> {{ schedule.paused_reason }}</p><button>I've checked: resume the schedule</button>
+</form>{% endif %}
+<p>{% if schedule and schedule.enabled %}<span class="status succeeded">on</span> {{ plan_text }} · times in {{ zone }}{% if upcoming %} · next: {{ upcoming | join(', ') }}{% endif %}
+{% else %}<span class="status cancelled">off</span>{% if schedulable %} Can't run on a schedule yet: {{ schedulable }}.{% endif %}{% endif %}</p>
+<details{% if not schedule %} open{% endif %}><summary>Change the schedule</summary>
+<form method="post" action="/automations/{{ v.automation_id }}/schedule" class="card">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>Kind <select name="kind">{% for k, label in [('interval', 'Every N minutes'), ('daily', 'At set times'), ('window', 'Every N minutes between two times')] %}<option value="{{ k }}"{% if plan.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Every (minutes, 15 or more) <input name="every_minutes" type="number" min="15" max="10080" value="{{ plan.every_minutes }}"></label>
+  <label>Times (HH:MM, comma-separated) <input name="times" value="{{ plan.times | join(', ') }}" placeholder="07:30, 18:00"></label>
+  <label>Window from <input name="start" type="time" value="{{ plan.start }}"></label> <label>to <input name="end" type="time" value="{{ plan.end }}"></label>
+  <fieldset><legend>Days</legend>{% for d in ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] %}<label class="inline"><input type="checkbox" name="days" value="{{ d }}"{% if d in plan.days %} checked{% endif %}> {{ d.title() }}</label> {% endfor %}</fieldset>
+  <label>Time zone <input name="timezone" value="{{ plan.timezone or '' }}" placeholder="{{ zone }}"></label>
+  <label>Random delay up to (minutes) <input name="jitter_minutes" type="number" min="0" max="60" value="{{ plan.jitter_minutes }}"></label>
+  <label>Still start if late by up to (minutes) <input name="grace_minutes" type="number" min="1" max="1440" value="{{ plan.grace_minutes }}"></label>
+  <label class="inline"><input type="checkbox" name="catch_up"{% if plan.catch_up %} checked{% endif %}> After downtime, run once for the latest missed time</label>
+  <label class="inline"><input type="checkbox" name="enabled"{% if schedule and schedule.enabled %} checked{% endif %}> On</label>
+  <button>Save schedule</button>
+  <p class="hint">Scheduled runs use the latest version, only once it has passed a test run, one run at a time. A blocked run pauses the schedule until you resume it.</p>
+</form></details>
+{% if jobs %}
+<table><thead><tr><th>Planned</th><th>Status</th><th>Run</th><th></th></tr></thead><tbody>
+{% for j in jobs %}<tr><td>{{ j.planned_for[:16].replace('T', ' ') }} UTC</td><td><span class="status {{ j.status }}">{{ j.status }}</span> <small>{{ j.detail }}</small></td>
+<td>{% if j.run_id %}<a href="/runs/{{ j.run_id }}">#{{ j.run_id }}</a>{% endif %}</td>
+<td>{% if j.status in ('pending', 'leased') %}<form method="post" action="/jobs/{{ j.id }}/cancel" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="secondary">Cancel</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
 <h2>Recent runs</h2>
 {% if runs %}
 <table><thead><tr><th>Run</th><th>Version</th><th>Kind</th><th>Status</th><th>Started</th></tr></thead><tbody>

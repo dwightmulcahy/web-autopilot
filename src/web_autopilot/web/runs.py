@@ -30,6 +30,11 @@ class Runner:
                     self._cancel.pop(run_id, None)
         return self._pool.submit(work)
 
+    def busy(self) -> bool:
+        """Whether a run is queued or running."""
+        with self._lock:
+            return bool(self._cancel)
+
     def cancel(self, run_id: int) -> bool:
         """Ask a queued or running run to stop at the next step. Returns whether it was known."""
         with self._lock:
