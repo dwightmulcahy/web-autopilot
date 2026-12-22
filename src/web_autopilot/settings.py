@@ -58,6 +58,8 @@ class Settings:
     notify_recipients: tuple[str, ...] = ()     # the only addresses notifications may go to
     admin_email: str | None = None      # operational alerts (blocked or failed scheduled runs)
     base_url: str | None = None         # for links in emails, e.g. https://autopilot.example.lan
+    run_retention_days: int = 180       # older runs, their data and messages are deleted (the latest are kept)
+    screenshot_retention_days: int = 30
     unknown: tuple[str, ...] = field(default=(), compare=False)    # WA_* names this version doesn't know
 
     @classmethod
@@ -124,6 +126,8 @@ class Settings:
         take("NOTIFY_RECIPIENTS", emails)
         take("ADMIN_EMAIL", email)
         take("BASE_URL", base)
+        take("RUN_RETENTION_DAYS", lambda n, r: _int(n, r, 1, 36500))
+        take("SCREENSHOT_RETENTION_DAYS", lambda n, r: _int(n, r, 1, 36500))
         if values.get("smtp_host") and not (values.get("smtp_user") and values.get("smtp_password")):
             problems.append(f"{PREFIX}SMTP_HOST needs {PREFIX}SMTP_USER and {PREFIX}SMTP_PASSWORD (or _FILE)")
         if problems:

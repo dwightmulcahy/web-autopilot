@@ -271,6 +271,32 @@ def register(app: FastAPI, ctx: Context) -> None:
             raise HTTPException(404, "No such run")
         return row
 
+    STATUSES = ("queued", "running", "awaiting_approval", "blocked", "succeeded", "failed", "interrupted",
+                "cancelled")
+
+    @app.get("/runs")
+    def runs_page(request: Request, session=Depends(ctx.current), con=Depends(ctx.get_db)):
+        q = request.query_params
+        status = q.get("status") if q.get("status") in STATUSES else None
+        kind = q.get("kind") if q.get("kind") in ("test", "manual", "scheduled") else None
+        automation = int(q["automation"]) if q.get("automation", "").isdigit() else None
+        before = int(q["before"]) if q.get("before", "").isdigit() else None
+        where, args = ["1 = 1"], []
+        for clause, value in (("r.status = ?", status), ("r.kind = ?", kind), ("r.automation_id = ?", automation),
+                              ("r.id < ?", before)):
+            if value is not None:
+                where.append(clause)
+                args.append(value)
+        rows = con.execute(f"SELECT r.*, a.name, v.version FROM runs r JOIN automations a ON a.id = r.automation_id "
+                           f"JOIN automation_versions v ON v.id = r.version_id WHERE {' AND '.join(where)} "
+                           f"ORDER BY r.id DESC LIMIT 51", args).fetchall()
+        names = con.execute("SELECT id, name FROM automations ORDER BY name").fetchall()
+        more = rows[49]["id"] if len(rows) > 50 else None
+        keep = "&".join(f"{k}={v}" for k, v in (("status", status), ("kind", kind), ("automation", automation)) if v)
+        return ctx.page(request, "runs.html", session=session, runs=rows[:50], names=names, chosen_status=status, kind=kind,
+                        automation=automation, statuses=STATUSES, more=more, keep=keep,
+                        settings_days=settings.run_retention_days)
+
     @app.get("/runs/{run_id}")
     def run_page(request: Request, run_id: int, session=Depends(ctx.current), con=Depends(ctx.get_db)):
         run = run_or_404(con, run_id)

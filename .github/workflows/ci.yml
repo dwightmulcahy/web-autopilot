@@ -144,6 +144,8 @@ jobs:
           docker restart app
           for i in $(seq 30); do curl -fsS http://localhost:8080/health && break; sleep 2; done
           test "$(sudo cat data/setup-token)" = "$before"
+      - name: "Acceptance: setup, import, test run, data, schedule, restart mid-run"
+        run: TOKEN="$(sudo cat data/setup-token)" python3 docker/acceptance.py http://localhost:8080 "docker restart app"
       - name: Vulnerability scan
         if: matrix.arch == 'amd64'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

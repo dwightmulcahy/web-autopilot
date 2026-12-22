@@ -109,12 +109,12 @@ Web Autopilot must provide more than recording/playback: a QA lab for exercising
 |---|---|
 | 1 | **Done (#21–#24).** Scaffold the app around web_autopilot.core: config/DB/logging/auth bootstrap, Dockerfile and compose (with Xvfb and the desktop font set), image release; branch coverage >=90%, mypy, no placeholder coverage hacks, CI and migration/redaction tests. |
 | 2 | **Done (#2–#8, #16–#20).** web_autopilot.core with import-boundary test; iframe and shadow-DOM fixtures (#16); egress guard with rebinding-resistant proxy (#17); Chromium sandbox on and verified, also in the hardened container (#18, #24); mypy (#19); core branch coverage 99%, gated at 95% (#20). |
-| 3 | Strict schema/versioning, replay and approvals, variables, waits, retry safety; engine >=95%. |
-| 4 | Authenticated CDP live view and recorder/editor/test run; isolated QA settings and reports; JS >=90% and actual local Chromium UI recording E2E. |
-| 5 | Extractors, type checks, change detection, CSV/JSON export and history. |
-| 6 | Transport/templates/outbox, configured recipients, fake SMTP, approval/dedup/condition/digests. |
-| 7 | Durable queue built on core/runner.py, schedules (windows, skipped days), DST, virtual-time QA routines, session and approved verification flow, crash/cancel/recovery/watchdog. |
-| 8 | Run history and artifact display, retention, container hardening, docs, full acceptance with container restart. |
+| 3 | **Done (#31).** Strict schema/versioning, replay and approvals, variables, waits, retry safety; engine >=95%. |
+| 4 | **Done (#32).** Authenticated CDP live view and recorder/editor/test run; isolated QA settings and reports; JS >=90% and actual local Chromium UI recording E2E. |
+| 5 | **#33.** Extractors (field, list, table, loaded JSON), type checks, change detection, CSV/JSON export and history. |
+| 6 | **#34.** Transport/templates/outbox, configured recipients, fake SMTP, approval/dedup/condition/digests. Digests are not built: one message per event and recipient, limited by `min_interval_minutes`. |
+| 7 | **#35.** Durable queue (jobs with unique occurrence keys and leases, sharing the one-at-a-time runner), schedules (windows, skipped days), DST, crash/cancel/recovery/watchdog. Not built yet: virtual-time QA routines and the approved verification (sign-in code) flow in automations. |
+| 8 | **#36.** Run history and artifact display, retention, container hardening, docs, full acceptance with container restart. |
 
 CI: each PR runs lint (ruff), mypy, pytest branch coverage >=90 overall and independent core/engine >=95 when present, JS branch coverage >=90 for recorder when present; publish coverage artifacts on PRs. Test fixture routes entirely local, enforce no external network during execution; unit clock/RNG/sleep injected. Required real-browser suite cannot silently skip; test fixtures for iframe, shadow DOM, popup, pagination, download, layout drift, slow load, login + code, 403/429/challenge, invalid/empty extraction, SSRF, redaction, template injection, DST, migrations/recovery. Native amd64 and arm64 builds and hardened smoke (prefer native runners; emulation does not prove runtime support), compose validation for both files, Trivy, no publish by PR. Pin action SHAs and validate any new actions. Coverage measures executable production code, not only newly-added tests; document any justified exclusions.
 

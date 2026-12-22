@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Runs{% endblock %}
+{% block content %}
+<h1>Runs</h1>
+<form method="get" action="/runs" class="bar">
+  <label>Automation <select name="automation"><option value="">All</option>{% for n in names %}<option value="{{ n.id }}"{% if automation == n.id %} selected{% endif %}>{{ n.name }}</option>{% endfor %}</select></label>
+  <label>Status <select name="status"><option value="">All</option>{% for st in statuses %}<option value="{{ st }}"{% if chosen_status == st %} selected{% endif %}>{{ st.replace('_', ' ') }}</option>{% endfor %}</select></label>
+  <label>Kind <select name="kind"><option value="">All</option>{% for k in ['test', 'manual', 'scheduled'] %}<option{% if kind == k %} selected{% endif %}>{{ k }}</option>{% endfor %}</select></label>
+  <button class="secondary">Filter</button>
+</form>
+{% if runs %}
+<table><thead><tr><th>Run</th><th>Automation</th><th>Kind</th><th>Status</th><th>Started</th><th>Pages</th></tr></thead><tbody>
+{% for r in runs %}<tr><td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td><td><a href="/automations/{{ r.automation_id }}">{{ r.name }}</a> <small>v{{ r.version }}</small></td><td>{{ r.kind }}</td>
+<td><span class="status {{ r.status }}">{{ r.status.replace('_', ' ') }}</span>{% if r.error_kind %} <small>{{ r.error_kind }}</small>{% endif %}</td>
+<td>{{ (r.started_at or r.created_at)[:16].replace('T', ' ') }}</td><td>{{ r.pages }}</td></tr>{% endfor %}
+</tbody></table>
+{% if more %}<p><a href="/runs?before={{ more }}{% if keep %}&{{ keep }}{% endif %}">Older runs</a></p>{% endif %}
+{% else %}<p>No runs match.</p>{% endif %}
+<p class="hint">Runs older than {{ settings_days }} days are deleted, except the latest of each automation.</p>
+{% endblock %}
