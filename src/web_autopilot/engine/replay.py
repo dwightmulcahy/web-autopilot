@@ -16,12 +16,14 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from ..core.errors import Blocked, EgressDenied, ElementCovered, PageBudgetExceeded
 from ..core.find import page_text
+from . import extract as extraction
 from . import schema as s
 from .locate import Resolved, Unresolved, resolve
 from .variables import VariableError, render, resolve_date
 
 log = logging.getLogger(__name__)
-IDEMPOTENT = (s.GoTo, s.WaitFor, s.Assert, s.Pause, s.Scroll, s.Fill, s.Select)
+IDEMPOTENT = (s.GoTo, s.WaitFor, s.Assert, s.Pause, s.Scroll, s.Fill, s.Select, s.Extract)
+MAX_JSON = 2_000_000
 
 
 class StepFailed(Exception):
@@ -58,6 +60,7 @@ class RunResult:
     error_kind: str | None = None
     message: str = ""
     pages: int = 0
+    outputs: dict[str, list[dict]] = field(default_factory=dict)
 
 
 def resolve_values(automation: s.Automation, given: dict[str, str], today: date) -> dict[str, str]:
@@ -98,6 +101,9 @@ class Replay:
         self.s, self.a, self.values, self.approved = session, automation, values, approved
         self.cancelled, self.on_step, self.clock, self.screenshots = cancelled, on_step, clock, screenshots
         self.pages = 0
+        self.outputs: dict[str, list[dict]] = {}
+        self.responses: list[tuple[str, object]] = []
+        self.wants_json = any(isinstance(step, s.Extract) and step.mode == "json" for step in automation.steps)
         self.secret_values = {automation.variables[i].name for i in range(len(automation.variables))
                               if automation.variables[i].kind == "secret"}
 
@@ -106,6 +112,8 @@ class Replay:
         result = RunResult("succeeded")
         page = self.s.page
         page.on("framenavigated", self._navigated)
+        if self.wants_json:
+            page.on("response", self._response)
         deadline = self.clock() + self.a.limits.run_timeout
         try:
             self._goto(self.a.start_url, deadline)
@@ -132,10 +140,26 @@ class Replay:
         finally:
             try:
                 page.remove_listener("framenavigated", self._navigated)
+                if self.wants_json:
+                    page.remove_listener("response", self._response)
             except Exception:       # page closed
                 pass
         result.pages = self.pages
+        result.outputs = self.outputs if result.status == "succeeded" else {}
         return result
+
+    def _response(self, response) -> None:
+        """Keep recent JSON responses from allowed hosts, for json extraction (bounded; never logged)."""
+        try:
+            if not self.a.allows(response.url) or "json" not in (response.headers.get("content-type") or ""):
+                return
+            body = response.body()
+            if len(body) > MAX_JSON:
+                return
+            import json
+            self.responses = [*self.responses[-29:], (response.url, json.loads(body))]
+        except Exception as e:      # redirects, aborted requests, invalid JSON
+            log.debug("response not kept: %s", e)
 
     def _navigated(self, frame) -> None:
         if frame == self.s.page.main_frame:
@@ -251,6 +275,8 @@ class Replay:
             return self._wait_for(step, deadline)
         if isinstance(step, s.Assert):
             return self._assert(step, deadline)
+        if isinstance(step, s.Extract):
+            return self._extract(step, deadline)
         if isinstance(step, s.Scroll):
             if step.target is not None:
                 resolved = self._target(step, deadline)
@@ -311,6 +337,31 @@ class Replay:
         human.press(step.key)
         self._settle(deadline)
         return resolved.candidate, f"pressed {step.key}"
+
+    def _extract(self, step: s.Extract, deadline: float) -> tuple[int | None, str]:
+        element = scope = None
+        candidate = None
+        if step.target is not None:
+            resolved = self._target(step, deadline)
+            candidate = resolved.candidate
+            element = scope = resolved.element
+        elif step.mode == "list":
+            # rows may render late: wait for the first one (or give up quietly if none are allowed)
+            try:
+                self.s.page.locator(step.row or "").first.wait_for(timeout=self._remaining(deadline, step.timeout) * 1000)
+            except PlaywrightTimeout:
+                pass
+        elif step.mode == "json":
+            # the response may still be loading: wait for it within the step's time
+            until = time.monotonic() + self._remaining(deadline, step.timeout)
+            while not any((step.url_contains or "") in url for url, _ in self.responses) and time.monotonic() < until:
+                self.s.page.wait_for_timeout(100)
+        try:
+            rows = extraction.run(self.s.page, step, element, scope, self.responses)
+        except extraction.ExtractionFailed as e:
+            raise StepFailed("extraction", str(e)) from None
+        self.outputs[step.name] = rows
+        return candidate, f"{len(rows)} row(s)"
 
     def _wait_for(self, step: s.WaitFor, deadline: float) -> tuple[int | None, str]:
         page = self.s.page

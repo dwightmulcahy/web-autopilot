@@ -24,9 +24,9 @@ HOME = "<title>Home</title><main style='height:3000px'><a href=/logout>Log out</
 
 
 class Site(BaseHTTPRequestHandler):
-    def reply(self, body, status=200, headers=()):
+    def reply(self, body, status=200, headers=(), content_type="text/html"):
         self.send_response(status)
-        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Type", content_type)
         for k, v in headers:
             self.send_header(k, v)
         self.end_headers()
@@ -43,6 +43,8 @@ class Site(BaseHTTPRequestHandler):
             self.reply("no", 403)
         elif self.path == "/challenge":
             self.reply("<h1>Please verify you are human</h1>")
+        elif self.path.split("?")[0] in self.server.json:
+            self.reply(self.server.json[self.path.split("?")[0]], content_type="application/json")
         else:
             self.reply(self.server.pages.get(self.path.split("?")[0], HOME))
 
@@ -73,6 +75,7 @@ def site():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
     server.boxes = server.needs_code = server.choose = False
     server.posts, server.paths = [], []
+    server.json = {}
     server.pages = {"/choose": "<h1>Verify it's you</h1><a href=/code>Text me</a>"}
     server.url = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()

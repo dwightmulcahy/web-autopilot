@@ -239,3 +239,34 @@ def test_runner_cancel_of_unknown_run(tmp_path):
     runner = Runner(Settings(data_dir=tmp_path), execute=lambda *a, **kw: "done")
     assert runner.submit(1, {}).result(5) == "done" and runner.cancel(1) is False
     runner.shutdown()
+
+
+def test_data_tables_changes_and_exports(app):
+    app.site.pages["/fares"] = "<ul><li data-id=1>=SUM(A1) $89</li><li data-id=2>PTY $129</li></ul>"
+    data = json.loads(definition(app.site, start_url=app.site.url + "/fares", variables=[]))
+    data["steps"] = [{"type": "extract", "name": "fares", "mode": "list", "row": "li", "key": ["id"],
+                      "fields": [{"name": "id", "attribute": "data-id", "type": "integer"},
+                                 {"name": "label", "pattern": r"^(\S+)"}, {"name": "price", "type": "money"}]}]
+    page_url = import_(app, json.dumps(data)).headers["location"]
+    base = page_url + "/data/fares"
+    assert app.get(base + ".csv").status_code == 404
+
+    def run_once():
+        url = app.post(page_url + "/run", data={"csrf": csrf(app, page_url), "kind": "test"},
+                       follow_redirects=False).headers["location"]
+        assert wait_for_run(app, int(url.rsplit("/", 1)[1])) == "succeeded"
+        return text(app.get(url))
+    assert "first run: 2 row(s)" in run_once()
+    app.site.pages["/fares"] = "<ul><li data-id=1>=SUM(A1) $79</li><li data-id=2>PTY $129</li></ul>"
+    page = run_once()
+    assert "1 changed" in page and "What changed" in page and "price.amount" in page
+    assert "1 changed" in text(app.get(page_url)) and "/data/fares/history.csv" in app.get(page_url).text
+    latest = app.get(base + ".csv")
+    assert latest.headers["content-disposition"] == 'attachment; filename="fares.csv"'
+    assert latest.text.splitlines()[:2] == ["id,label,price.amount,price.currency", "1,'=SUM(A1),79.00,USD"]
+    assert app.get(base + ".json").json()["rows"][0]["price"]["amount"] == "79.00"
+    history = app.get(base + "/history.csv").text.splitlines()
+    assert len(history) == 5 and history[0].startswith("run,at,id")
+    assert len(app.get(base + "/history.json").json()) == 2
+    for bad in (base + ".xml", base + "/history.xml", page_url + "/data/Bad-Name.csv", page_url + "/data/none.json"):
+        assert app.get(bad).status_code == 404

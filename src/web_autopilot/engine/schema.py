@@ -141,7 +141,73 @@ class Scroll(_Step):
     pages: Annotated[int, Field(ge=1, le=10)] = 1
 
 
-Step = Annotated[Union[GoTo, Click, Fill, Select, Check, Press, WaitFor, Assert, Pause, Scroll],
+ATTRIBUTE = r"^(?:text|value|href|src|title|alt|aria-label|datetime|content|data-[a-z0-9-]{1,40})$"
+VALUE_TYPES = ("text", "number", "integer", "money", "date", "url", "bool")
+_PARSE_FORMAT = re.compile(r"^(?:%[YmdbBaAyjHIMSp%]|[^%])*$")
+
+
+class ValueField(Strict):
+    """One value of an extraction: where it is (relative to the element or row), and its type."""
+    name: Annotated[str, Field(pattern=f"^{NAME}$")]
+    css: Short | None = None            # inside the element/row; None = the element/row itself
+    attribute: Annotated[str, Field(pattern=ATTRIBUTE)] = "text"      # text, value, an attribute or data-*
+    type: Literal[VALUE_TYPES] = "text"         # type: ignore[valid-type]
+    pattern: Short | None = None        # regex; group 1 (or the whole match) is converted
+    formats: Annotated[list[Annotated[str, Field(max_length=40)]], Field(max_length=5)] = []
+    path: Short | None = None           # json mode: dot path inside each item, e.g. price.total
+    required: bool = True
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.pattern:
+            try:
+                re.compile(self.pattern)
+            except re.error as e:
+                raise ValueError(f"invalid pattern {self.pattern!r}: {e}") from None
+        for fmt in self.formats:
+            if not _PARSE_FORMAT.match(fmt):
+                raise ValueError(f"date format {fmt!r} uses unsupported directives")
+        return self
+
+
+class Extract(_Step):
+    type: Literal["extract"]
+    name: Annotated[str, Field(pattern=f"^{NAME}$")]       # the dataset this step produces
+    mode: Literal["field", "list", "table", "json"] = "field"
+    target: Target | None = None        # field: the element; list: the container (optional); table: the table
+    row: Short | None = None            # list: CSS for each item, inside the target or the page
+    fields: Annotated[list[ValueField], Field(max_length=30)] = []
+    key: Annotated[list[str], Field(max_length=5)] = []    # fields that identify a row across runs
+    min_rows: Annotated[int, Field(ge=0, le=500)] = 1
+    max_rows: Annotated[int, Field(ge=1, le=1000)] = 200
+    url_contains: Short | None = None   # json: which loaded response
+    items: Short | None = None          # json: dot path to the list in it ("" = the whole response)
+
+    @model_validator(mode="after")
+    def _shape(self):
+        names = [f.name for f in self.fields]
+        if len(set(names)) != len(names):
+            raise ValueError("field names must be unique")
+        if self.mode == "field" and (self.target is None or not self.fields):
+            raise ValueError("field extraction needs a target and at least one field")
+        if self.mode == "list" and (not self.row or not self.fields):
+            raise ValueError("list extraction needs row and at least one field")
+        if self.mode == "table" and self.target is None:
+            raise ValueError("table extraction needs a target (the table)")
+        if self.mode == "json":
+            if not self.url_contains or self.items is None or not self.fields:
+                raise ValueError("json extraction needs url_contains, items and at least one field")
+            if any(not f.path for f in self.fields):
+                raise ValueError("json fields need a path")
+        if self.min_rows > self.max_rows:
+            raise ValueError("min_rows can't be more than max_rows")
+        unknown = set(self.key) - set(names) if self.mode != "table" else set()
+        if unknown:
+            raise ValueError(f"key uses unknown fields: {', '.join(sorted(unknown))}")
+        return self
+
+
+Step = Annotated[Union[GoTo, Click, Fill, Select, Check, Press, WaitFor, Assert, Pause, Scroll, Extract],
                  Field(discriminator="type")]
 EFFECT_STEPS = (Click, Check, Press)
 
@@ -219,6 +285,9 @@ class Automation(Strict):
         ids = [s.id for s in self.steps]
         if len(set(ids)) != len(ids):
             raise ValueError("step ids must be unique")
+        datasets = [s.name for s in self.steps if isinstance(s, Extract)]
+        if len(set(datasets)) != len(datasets):
+            raise ValueError("extract steps need different names")
         if placeholders(self.start_url):
             raise ValueError("start_url can't contain placeholders")
         if not self.allows(self.start_url):

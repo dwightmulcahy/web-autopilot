@@ -17,6 +17,13 @@
   {% endfor %}
   <span><button name="kind" value="test">Test run</button> <button name="kind" value="manual" class="secondary">Run</button></span>
 </form>
+{% if datasets %}
+<h2>Data</h2>
+<table><thead><tr><th>Dataset</th><th>Rows</th><th>Last change</th><th>Download</th></tr></thead><tbody>
+{% for d in datasets %}<tr><td>{{ d.name }}</td><td>{{ d.count }} <small>run <a href="/runs/{{ d.run_id }}">#{{ d.run_id }}</a></small></td><td>{{ d.summary }}</td>
+<td><a href="/automations/{{ v.automation_id }}/data/{{ d.name }}.csv">CSV</a> · <a href="/automations/{{ v.automation_id }}/data/{{ d.name }}.json">JSON</a> · history <a href="/automations/{{ v.automation_id }}/data/{{ d.name }}/history.csv">CSV</a> <a href="/automations/{{ v.automation_id }}/data/{{ d.name }}/history.json">JSON</a></td></tr>{% endfor %}
+</tbody></table>
+{% endif %}
 <h2>Recent runs</h2>
 {% if runs %}
 <table><thead><tr><th>Run</th><th>Version</th><th>Kind</th><th>Status</th><th>Started</th></tr></thead><tbody>

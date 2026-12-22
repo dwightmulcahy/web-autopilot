@@ -124,3 +124,40 @@ def test_cli_import_export_list_run_and_approve(app, page, tmp_path, monkeypatch
     assert cli.main(["approve", str(run_id)]) == 0 and "approved 1 step" in capsys.readouterr().out
     assert cli.main(["approve", "999"]) == 1
     assert cli.main(["run", "demo", "--var", "term=hi"]) == 0
+
+
+def test_outputs_are_stored_and_compared_with_the_previous_run(app, site):
+    settings, con = app
+    site.pages["/list"] = "<ul><li data-id=1>SJO $89</li><li data-id=2>PTY $129</li></ul>"
+    a = s.parse({"name": "prices", "start_url": site.url + "/list", "allowed_domains": ["127.0.0.1"],
+                 "steps": [{"type": "extract", "name": "fares", "mode": "list", "row": "li", "key": ["id"],
+                            "fields": [{"name": "id", "attribute": "data-id", "type": "integer"},
+                                       {"name": "price", "type": "money"}]}]})
+    v = automations.save(con, a, "dwight")
+
+    def go():
+        run_id = automations.create_run(con, v.automation_id, "manual", {}, None)
+        assert automations.execute(settings, run_id).status == "succeeded"
+        return run_id
+    first = go()
+    assert automations.outputs_of(con, first)[0]["summary"] == "first run: 2 row(s)"
+    site.pages["/list"] = "<ul><li data-id=1>SJO $79</li><li data-id=3>MIA $199</li></ul>"
+    second = go()
+    out = automations.outputs_of(con, second)[0]
+    assert out["count"] == 2 and out["summary"] == "1 added, 1 removed, 1 changed"
+    assert out["changes"]["changed"] == [{"key": [1], "fields": {"price": [{"amount": "89.00", "currency": "USD"},
+                                                                             {"amount": "79.00", "currency": "USD"}]}}]
+    assert automations.datasets(con, v.automation_id) == [
+        {"name": "fares", "run_id": second, "count": 2, "at": out_at(con, second), "summary": out["summary"]}]
+    assert [h["run_id"] for h in automations.history(con, v.automation_id, "fares")] == [second, first]
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        with db.transaction(con):
+            con.execute("UPDATE run_outputs SET rows = '[]' WHERE run_id = ?", (first,))
+    site.pages["/list"] = "<p>nothing</p>"
+    run_id = automations.create_run(con, v.automation_id, "manual", {}, None)
+    assert automations.execute(settings, run_id).error_kind == "extraction"
+    assert automations.outputs_of(con, run_id) == []
+
+
+def out_at(con, run_id):
+    return con.execute("SELECT created_at FROM run_outputs WHERE run_id = ?", (run_id,)).fetchone()[0]

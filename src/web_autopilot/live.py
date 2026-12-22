@@ -66,6 +66,7 @@ class Recording:
         self.notices: deque[str] = deque(maxlen=20)
         self.version = 0
         self._last_action_at = 0.0
+        self.extract_next = False
 
     def _add(self, step: dict) -> None:
         self.steps.append(step)
@@ -109,6 +110,8 @@ class Recording:
             step = {"type": "press", "key": "Enter", "target": t}
             if event.get("inForm"):
                 self.notice("Enter in a form may submit it: runs will ask for approval.")
+        elif self.extract_next:
+            step = self._extract_step(t)
         else:
             step = {"type": "click", "target": t}
             if event.get("submit"):
@@ -116,6 +119,27 @@ class Recording:
         self._add(step)
         if kind in ("click", "press"):
             self._last_action_at = now
+
+    def _extract_step(self, target: dict) -> dict:
+        """The element just clicked becomes a value to read, with a type guessed from its text."""
+        self.extract_next = False
+        text = (target.get("fingerprint") or {}).get("text") or ""
+        taken = {s["name"] for s in self.steps if s["type"] == "extract"}
+        name = re.sub(r"[^a-z0-9]+", "_", text[:30].lower()).strip("_") or "value"
+        name, n = (f"v_{name}" if name[0].isdigit() else name)[:36], 2
+        base = name
+        while name in taken:
+            name = f"{base[:36]}_{n}"
+            n += 1
+        if re.search(r"[$€£¥₡]|\b[A-Z]{3}\b", text) and re.search(r"\d", text):
+            kind = "money"
+        elif re.fullmatch(r"[\d.,\s%-]+", text or "x"):
+            kind = "number"
+        else:
+            kind = "text"
+        self.notice(f"Reading this element as {name} ({kind}). Change the type in the editor if needed.")
+        return {"type": "extract", "name": name, "mode": "field", "target": target,
+                "fields": [{"name": "value", "type": kind}]}
 
     def navigated(self, url: str, now: float) -> None:
         """The top page moved. Right after a click or Enter, add a wait for the new address."""
@@ -176,6 +200,8 @@ def describe(step: dict) -> str:
         return f"fill {what!r} with " + ("a secret" if step.get("secret") else repr(step["value"][:40]))
     if kind == "goto":
         return f"go to {step['url']}"
+    if kind == "extract":
+        return f"read {step['name']} ({step.get('mode', 'field')}" + (f" from {what!r}" if what else "") + ")"
     if kind in ("assert", "wait_for"):
         detail = step.get("text_contains") or step.get("text") or step.get("url_contains")
         return f"{'check' if kind == 'assert' else 'wait'} for {detail!r}"
@@ -376,7 +402,7 @@ class LiveSession:
 
     def _do(self, c: dict) -> None:
         page, kind = self.page, c["t"]
-        if kind in ("flush", "goto", "assert_text", "wait_text", "undo", "effect", "secret"):
+        if kind in ("flush", "goto", "assert_text", "wait_text", "undo", "effect", "secret", "extract_next"):
             self._flush_page()
         if kind == "flush":
             done = c.get("done")
@@ -427,6 +453,10 @@ class LiveSession:
                     self.recording.assert_text(text)
                 else:
                     self.recording.notice(f"{text!r} isn't on the page now, so it can't be checked.")
+        elif kind == "extract_next":
+            with self._lock:
+                self.recording.extract_next = True
+                self.recording.notice("Click the value to read.")
         elif kind in ("undo", "effect", "secret"):
             with self._lock:
                 {"undo": self.recording.undo, "effect": self.recording.toggle_effect,

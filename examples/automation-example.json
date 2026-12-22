@@ -53,6 +53,25 @@
           "tag": "a"
         }
       }
+    },
+    {
+      "type": "extract",
+      "name": "page",
+      "mode": "field",
+      "target": {
+        "candidates": [
+          {
+            "kind": "css",
+            "value": "h1"
+          }
+        ]
+      },
+      "fields": [
+        {
+          "name": "heading",
+          "type": "text"
+        }
+      ]
     }
   ],
   "limits": {
