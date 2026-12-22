@@ -12,6 +12,8 @@
   <a class="brand" href="/">Web Autopilot</a>
   {% if session %}
   <nav>
+    <a href="/">Automations</a>
+    <a href="/outbox">Outbox</a>
     <span>{{ session.username }}</span>
     <a href="/password">Password</a>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button>Sign out</button></form>

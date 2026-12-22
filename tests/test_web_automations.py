@@ -270,3 +270,60 @@ def test_data_tables_changes_and_exports(app):
     assert len(app.get(base + "/history.json").json()) == 2
     for bad in (base + ".xml", base + "/history.xml", page_url + "/data/Bad-Name.csv", page_url + "/data/none.json"):
         assert app.get(bad).status_code == 404
+
+
+def test_outbox_pages_and_actions(app, tmp_path):
+    data = json.loads(definition(app.site, variables=[], steps=[{"type": "assert", "text_contains": "Find"}]))
+    data["notifications"] = [{"when": "succeeded", "to": ["me@example.com"], "subject": "Done {{ run.id }}",
+                              "body": "<script>x</script> {{ automation }}"}]
+    page_url = import_(app, json.dumps(data)).headers["location"]
+    assert "after approval in the outbox" in text(app.get(page_url))
+    run_url = app.post(page_url + "/run", data={"csrf": csrf(app, page_url), "kind": "manual"},
+                       follow_redirects=False).headers["location"]
+    assert wait_for_run(app, int(run_url.rsplit("/", 1)[1])) == "succeeded"
+    assert "refused" in app.get(run_url).text            # me@example.com isn't an allowed recipient here
+    page = app.get("/outbox").text
+    assert "Email isn't set up" in page and "none (set WA_NOTIFY_RECIPIENTS)" in page and "Done" in page
+    message = app.get("/outbox/1").text
+    assert "&lt;script&gt;" in message and "<script>x" not in message and "/outbox/1/discard" not in message
+    assert app.post("/outbox/1/send", data={"csrf": csrf(app)}).status_code == 409
+    assert app.post("/outbox/1/explode", data={"csrf": csrf(app)}).status_code == 404
+    assert app.post("/outbox/9/send", data={"csrf": csrf(app)}).status_code == 404
+    assert app.get("/outbox/9").status_code == 404
+    assert app.post("/outbox-test", data={"csrf": csrf(app)}).status_code == 409
+
+
+def test_outbox_send_and_test_email(tmp_path, monkeypatch, config, recsite):
+    monkeypatch.setattr(security, "_N", 2**10)
+    settings = Settings(data_dir=tmp_path / "data", cookie_secure=False, notify_recipients=("me@example.com",),
+                        admin_email="me@example.com")
+    with TestClient(create_app(settings), base_url="http://testserver") as client:
+        token = (settings.data_dir / "setup-token").read_text().strip()
+        client.post("/setup", data={"token": token, "username": "dwight", "password": PASSWORD, "confirm": PASSWORD})
+        sent = []
+        from web_autopilot.notify import outbox
+        monkeypatch.setattr(outbox, "deliver", lambda con, i, t: sent.append(i) or "sent")
+        assert client.post("/outbox-test", data={"csrf": csrf(client)}, follow_redirects=False).status_code == 303
+        page = client.get("/outbox?sent=1").text
+        assert "Test email queued" in page and "Alerts go to me@example.com" in page
+        for _ in range(50):
+            if sent:
+                break
+            time.sleep(0.05)
+        assert sent == [1]
+        con = db.connect(settings.db_path)
+        a = automations.save(con, schema.parse(definition(recsite, notifications=[
+            {"when": "always", "to": ["me@example.com"], "subject": "x", "body": "y"}])), "dwight")
+        run_id = automations.create_run(con, a.automation_id, "manual", {}, None)
+        with db.transaction(con):
+            con.execute("UPDATE runs SET status = 'succeeded' WHERE id = ?", (run_id,))
+        outbox.queue_for_run(con, settings, run_id)
+        mid = con.execute("SELECT id FROM outbox WHERE run_id = ?", (run_id,)).fetchone()[0]
+        assert client.post(f"/outbox/{mid}/send", data={"csrf": csrf(client)}, follow_redirects=False).status_code == 303
+        for _ in range(50):
+            if mid in sent:
+                break
+            time.sleep(0.05)
+        assert mid in sent
+        assert client.post(f"/outbox/{mid}/discard", data={"csrf": csrf(client)}).status_code == 409   # queued now
+        con.close()

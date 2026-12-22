@@ -35,5 +35,9 @@
 {% for r in out.changes.removed[:20] %}<li>removed: {{ r | tojson }}</li>{% endfor %}</ul></details>
 {% endif %}
 {% endfor %}
+{% if messages %}
+<h2>Notifications</h2>
+<ul>{% for m in messages %}<li><a href="/outbox/{{ m.id }}">{{ m.recipient }}</a>: <span class="status {{ m.status }}">{{ m.status.replace('_', ' ') }}</span>{% if m.detail %} <small>{{ m.detail }}</small>{% endif %}</li>{% endfor %}</ul>
+{% endif %}
 <p class="hint">{{ run.pages }} page(s) loaded{% if run.finished_at %} · finished {{ run.finished_at[:19].replace('T', ' ') }}{% endif %}</p>
 {% endblock %}

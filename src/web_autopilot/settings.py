@@ -1,10 +1,14 @@
 """App settings from environment variables (WA_*), the data folder and the secret key."""
 import os
+import re
 import secrets
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from .engine.schema import EMAIL
 
 PREFIX = "WA_"
 
@@ -47,6 +51,13 @@ class Settings:
     browser_headless: bool = False      # False: a real window on a virtual display (Xvfb)
     browser_sandbox: bool = True
     browser_executable: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 0                  # 0: try 465 (TLS), then 587 (STARTTLS)
+    smtp_user: str | None = None
+    smtp_password: str | None = field(default=None, repr=False)
+    notify_recipients: tuple[str, ...] = ()     # the only addresses notifications may go to
+    admin_email: str | None = None      # operational alerts (blocked or failed scheduled runs)
+    base_url: str | None = None         # for links in emails, e.g. https://autopilot.example.lan
     unknown: tuple[str, ...] = field(default=(), compare=False)    # WA_* names this version doesn't know
 
     @classmethod
@@ -87,11 +98,43 @@ class Settings:
                 raise ValueError(f"{n} must be DEBUG, INFO, WARNING or ERROR")
             return r.upper()
         take("LOG_LEVEL", level)
+
+        def email(n: str, r: str) -> str:
+            if not re.fullmatch(EMAIL, r.strip()):
+                raise ValueError(f"{n}: {r!r} isn't an email address")
+            return r.strip().lower()
+
+        def emails(n: str, r: str) -> tuple[str, ...]:
+            return tuple(dict.fromkeys(email(n, part) for part in r.split(",") if part.strip()))
+
+        def base(n: str, r: str) -> str:
+            parts = urlsplit(r.strip())
+            if parts.scheme not in ("http", "https") or not parts.hostname:
+                raise ValueError(f"{n} must be an http(s) address, not {r!r}")
+            return r.strip().rstrip("/")
+        take("SMTP_HOST", lambda n, r: r.strip())
+        take("SMTP_PORT", lambda n, r: _int(n, r, 0, 65535))
+        take("SMTP_USER", lambda n, r: r.strip())
+        take("SMTP_PASSWORD", lambda n, r: r)
+        if "smtp_password" not in values and env.get(PREFIX + "SMTP_PASSWORD_FILE"):
+            try:
+                values["smtp_password"] = Path(env[PREFIX + "SMTP_PASSWORD_FILE"]).read_text().strip()
+            except OSError as e:
+                problems.append(f"{PREFIX}SMTP_PASSWORD_FILE can't be read: {e.strerror}")
+        take("NOTIFY_RECIPIENTS", emails)
+        take("ADMIN_EMAIL", email)
+        take("BASE_URL", base)
+        if values.get("smtp_host") and not (values.get("smtp_user") and values.get("smtp_password")):
+            problems.append(f"{PREFIX}SMTP_HOST needs {PREFIX}SMTP_USER and {PREFIX}SMTP_PASSWORD (or _FILE)")
         if problems:
             raise SettingsError(problems)
-        known = {PREFIX + f.upper() for f in cls.__dataclass_fields__ if f != "unknown"}
+        known = {PREFIX + f.upper() for f in cls.__dataclass_fields__ if f != "unknown"} | {PREFIX + "SMTP_PASSWORD_FILE"}
         unknown = tuple(sorted(k for k in env if k.startswith(PREFIX) and k not in known))
         return cls(**values, unknown=unknown)
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_user and self.smtp_password)
 
     @property
     def db_path(self) -> Path:

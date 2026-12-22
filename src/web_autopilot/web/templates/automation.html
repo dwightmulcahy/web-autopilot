@@ -17,6 +17,10 @@
   {% endfor %}
   <span><button name="kind" value="test">Test run</button> <button name="kind" value="manual" class="secondary">Run</button></span>
 </form>
+{% if a.notifications %}
+<h2>Notifications</h2>
+<ul>{% for n in a.notifications %}<li>When {{ {'changed': 'data changed', 'succeeded': 'a run succeeds', 'failed': 'a run fails', 'always': 'a run ends'}[n.when] }}{% if n.dataset %} ({{ n.dataset }}{% if n.conditions %}, {{ n.conditions | length }} condition(s){% endif %}){% endif %}: email {{ n.to | join(', ') }} · {{ 'sent automatically' if n.auto_send else 'after approval in the outbox' }}{% if n.min_interval_minutes %} · at most every {{ n.min_interval_minutes }} min{% endif %}</li>{% endfor %}</ul>
+{% endif %}
 {% if datasets %}
 <h2>Data</h2>
 <table><thead><tr><th>Dataset</th><th>Rows</th><th>Last change</th><th>Download</th></tr></thead><tbody>

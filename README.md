@@ -41,6 +41,11 @@ On first start the log shows a one-time setup token (also in `data/setup-token`)
 | `WA_SESSION_HOURS` | `12` | |
 | `WA_TIMEZONE` | `UTC` | IANA name |
 | `WA_LOG_LEVEL`, `WA_LOG_RETENTION_DAYS` | `INFO`, `14` | |
+| `WA_SMTP_HOST`, `WA_SMTP_PORT` | none, `0` | Email server; port `0` tries 465 (TLS), then 587 (STARTTLS). Certificates are always checked. |
+| `WA_SMTP_USER`, `WA_SMTP_PASSWORD` or `WA_SMTP_PASSWORD_FILE` | | Sender address and password (for Gmail, an app password) |
+| `WA_NOTIFY_RECIPIENTS` | none | Comma-separated: the only addresses notifications may go to |
+| `WA_ADMIN_EMAIL` | none | Alerts about blocked runs and failed scheduled runs |
+| `WA_BASE_URL` | none | This app's address, for links in emails |
 
 ### Recording in the web page
 
@@ -64,6 +69,16 @@ web-autopilot approve RUN_ID                               # if the run stopped 
 - A version is marked tested when a `--test` run of exactly that version passes.
 - **Extraction:** an `extract` step reads a named dataset in one of four modes: `field` (one element), `list` (repeated `row` elements), `table` (columns named from the header) or `json` (a JSON response the page already loaded from an allowed host, by `url_contains` and an `items` path). Each field reads text, `value`, an attribute or `data-*`, optionally through a `pattern`, and converts to `text`, `number`, `integer`, `money` (amount and currency), `date`, `url` or `bool`. A missing or invalid required value, or a row count outside `min_rows`/`max_rows`, fails the step: bad data is never stored.
 - **Changes:** each successful run's data is stored, unchangeable, and compared with the previous run's, matching rows by the `key` fields (or their whole content): added, removed and changed rows show on the run page. The automation page downloads the latest data or the full history as CSV or JSON. CSV cells that a spreadsheet would run as a formula start with `'`.
+
+### Notifications
+
+An automation's `notifications` send email after a run: `when` is `changed` (a dataset differs from the previous run), `succeeded`, `failed` or `always`, optionally for one `dataset` and only when some rows match all `conditions` (`{"field": "price", "op": "lt", "value": 100}`; operators `eq ne lt le gt ge contains exists missing`, money compares by amount).
+
+- **Recipients** come only from the automation's `to` list and must also be in `WA_NOTIFY_RECIPIENTS`; others are recorded as refused. Templates can't add recipients.
+- **Approval:** messages wait in the **Outbox** page until you send them, unless the notification has `auto_send: true`. Messages from test runs always wait. `min_interval_minutes` limits how often one notification emails.
+- **Templates:** `subject` and `body` are sandboxed Jinja2 with strict variables and a short list of filters. They can use `automation`, `run` (id, status, kind, error, message), `data.NAME` (rows, count, summary, added, removed, changed), `matches` and `link`; never variable values or secrets. Bodies are plain text, and the HTML part escapes them.
+- **Delivery:** each event makes one message per recipient, never two. Another port is tried only before anything is handed over. If the connection drops while a message is being sent, it is marked **uncertain** and waits for you to check, instead of being sent again.
+- **Alerts:** a blocked run, or a failed scheduled run, emails `WA_ADMIN_EMAIL` without approval. The alert carries the run's status and reason, never extracted data.
 
 ### In Docker
 

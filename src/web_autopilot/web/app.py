@@ -197,7 +197,10 @@ def create_app(settings: Settings) -> FastAPI:
                                                                        "were signed out.")
 
     from .automations_ui import register
-    register(app, Context(settings, templates, get_db, current, same_origin, check_csrf, page))
+    from .outbox_ui import register as register_outbox
+    context = Context(settings, templates, get_db, current, same_origin, check_csrf, page)
+    register_outbox(app, context)
+    register(app, context)
     return app
 
 

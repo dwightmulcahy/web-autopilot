@@ -148,7 +148,8 @@ def create_run(con: sqlite3.Connection, automation_id: int, kind: str, values: d
 
 def execute(settings: Settings, run_id: int, secrets: dict[str, str] | None = None,
             cancelled: Callable[[], bool] = lambda: False,
-            session_factory: Callable[[BrowserConfig], BrowserSession] = BrowserSession) -> RunResult:
+            session_factory: Callable[[BrowserConfig], BrowserSession] = BrowserSession,
+            transport: Callable | None | bool = True) -> RunResult:
     """Run a queued run to the end and record it. `secrets` holds secret variable values for this run only."""
     con = db.connect(settings.db_path)
     try:
@@ -185,9 +186,26 @@ def execute(settings: Settings, run_id: int, secrets: dict[str, str] | None = No
         if result.status == "succeeded" and run["kind"] == "test":
             with db.transaction(con):
                 con.execute("UPDATE automation_versions SET tested_at = ? WHERE id = ?", (db.utcnow(), v.id))
-        return _finish(con, run_id, result)
+        _finish(con, run_id, result)
+        notify_after(settings, con, run_id, transport)
+        return result
     finally:
         con.close()
+
+
+def notify_after(settings: Settings, con: sqlite3.Connection, run_id: int, transport: Callable | None | bool) -> None:
+    """Queue the run's notifications and send those that need no approval. A problem here never fails the run.
+    transport=True means SMTP from the settings (or none if it isn't set up)."""
+    from .notify import outbox
+    from .notify.transport import SmtpTransport
+    try:
+        ready = outbox.queue_for_run(con, settings, run_id)
+        if ready:
+            if transport is True:
+                transport = SmtpTransport(settings) if settings.smtp_configured else None
+            outbox.deliver_all(con, ready, transport or None)
+    except Exception:
+        log.exception("Notifications for run %s failed", run_id)
 
 
 def store_outputs(con: sqlite3.Connection, automation_id: int, run_id: int, automation: schema.Automation,
